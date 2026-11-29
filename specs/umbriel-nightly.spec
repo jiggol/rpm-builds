@@ -62,6 +62,8 @@ Umbriel portal backend is a separate RPM.
 
 %install
 %meson_install
+# Fedora uses systemd; exclude upstream dinit service files.
+rm -rf %{buildroot}%{_prefix}/lib/dinit.d
 
 %files
 %license LICENSE
