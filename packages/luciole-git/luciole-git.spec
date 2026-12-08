@@ -6,7 +6,7 @@
 %{!?snapshot:%global snapshot git0.unknown}
 Name:       luciole-git
 Version:    %{upstream_version}
-Release:    0.%{snapshot}%{?dist}
+Release:    0.%{snapshot}.1%{?dist}
 Summary:    A native file manager with list, grid, and Miller column support for Wayland
 
 License:    MIT
@@ -36,7 +36,7 @@ BuildRequires:  pkgconfig(glib-2.0)
 BuildRequires:  pkgconfig(freetype2)
 BuildRequires:  pkgconfig(fontconfig)
 BuildRequires:  pkgconfig(cairo)
-BuildRequires:  pkgconfig(pango)
+BuildRequires:  pkgconfig(pango) >= 1.50
 BuildRequires:  pkgconfig(harfbuzz)
 BuildRequires:  pkgconfig(xkbcommon)
 BuildRequires:  pkgconfig(gdk-pixbuf-2.0) >= 2.42
@@ -65,6 +65,9 @@ Recommends:     ffmpegthumbnailer
 Recommends:     poppler-utils
 Recommends:     7zip
 Recommends:     gvfs-smb
+Recommends:     dejavu-sans-fonts
+Recommends:     bat
+Recommends:     bubblewrap
 Recommends:     xdg-terminal-exec
 Recommends:     xdg-desktop-portal
 Recommends:     gvfs-mtp

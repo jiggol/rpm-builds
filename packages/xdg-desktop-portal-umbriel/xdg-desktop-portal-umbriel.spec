@@ -2,7 +2,7 @@
 
 Name:           xdg-desktop-portal-umbriel
 Version:        %{upstream_version}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        XDG Desktop Portal backend for Umbriel
 License:        MIT
 URL:            https://github.com/noctalia-dev/xdg-desktop-portal-umbriel
@@ -45,17 +45,23 @@ Conflicts:      xdg-desktop-portal-umbriel-git
 %description
 An unofficial stable release of Umbriel's XDG Desktop Portal backend,
 including its screen and window sharing picker. Provides
-ScreenCast, Screenshot, and InputCapture portals.
+ScreenCast, Screenshot, InputCapture, and GlobalShortcuts portals.
 
 %prep
 %autosetup -n xdg-desktop-portal-umbriel-%{version}
 
 %build
-%meson -Dtests=false -Dpicker=true
+%meson --buildtype=release -Dtests=false -Dpicker=true
 %meson_build
 
 %install
 %meson_install
+
+%post
+%systemd_user_post xdg-desktop-portal-umbriel.service
+
+%preun
+%systemd_user_preun xdg-desktop-portal-umbriel.service
 
 %files
 %license LICENSE

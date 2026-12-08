@@ -2,7 +2,7 @@
 
 Name:           noctalia
 Version:        %{upstream_version}
-Release:        99%{?dist}
+Release:        100%{?dist}
 Summary:        A sleek, customizable desktop shell crafted for Wayland
 License:        Apache-2.0 AND MIT AND BSD-3-Clause AND HPND-sell-variant AND LGPL-2.1-or-later
 URL:            https://github.com/noctalia-dev/noctalia
@@ -56,6 +56,13 @@ BuildRequires:  stb_image_write-devel
 BuildRequires:  jemalloc-devel
 
 Requires:       git
+Recommends:     pipewire
+Recommends:     wireplumber
+Recommends:     upower
+Recommends:     power-profiles-daemon
+Recommends:     ddcutil
+Recommends:     libheif
+Recommends:     dejavu-sans-fonts
 Recommends:     sound-theme-freedesktop
 Conflicts:      noctalia-git
 
@@ -68,11 +75,18 @@ runtime assets required by the Wayland desktop shell.
 %autosetup -n noctalia-%{version}
 
 %build
-%meson -Dtests=disabled -Dnative_optimizations=false
+%meson --buildtype=release -Dtests=disabled -Dnative_optimizations=false -Dpam_service=login
 %meson_build
 
 %install
 %meson_install
+# Upstream PACKAGING.md: generate native shell completions explicitly.
+install -d %{buildroot}%{_datadir}/bash-completion/completions \
+           %{buildroot}%{_datadir}/zsh/site-functions \
+           %{buildroot}%{_datadir}/fish/vendor_completions.d
+%{buildroot}%{_bindir}/noctalia completions bash > %{buildroot}%{_datadir}/bash-completion/completions/noctalia
+%{buildroot}%{_bindir}/noctalia completions zsh > %{buildroot}%{_datadir}/zsh/site-functions/_noctalia
+%{buildroot}%{_bindir}/noctalia completions fish > %{buildroot}%{_datadir}/fish/vendor_completions.d/noctalia.fish
 
 %files
 %license LICENSE
@@ -83,3 +97,6 @@ runtime assets required by the Wayland desktop shell.
 %{_datadir}/applications/dev.noctalia.Noctalia.desktop
 %{_datadir}/applications/dev.noctalia.Noctalia.Annotator.desktop
 %{_datadir}/icons/hicolor/scalable/apps/noctalia.svg
+%{_datadir}/bash-completion/completions/noctalia
+%{_datadir}/zsh/site-functions/_noctalia
+%{_datadir}/fish/vendor_completions.d/noctalia.fish

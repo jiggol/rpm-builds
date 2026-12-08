@@ -3,7 +3,7 @@
 
 Name:           umbriel-git
 Version:        %{upstream_version}
-Release:        0.%{snapshot}%{?dist}
+Release:        0.%{snapshot}.1%{?dist}
 Summary:        Git development snapshot of umbriel
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel
@@ -19,6 +19,7 @@ BuildRequires:  pkgconfig(wayland-server) >= 1.24
 BuildRequires:  pkgconfig(wayland-client)
 BuildRequires:  pkgconfig(wayland-protocols) >= 1.47
 BuildRequires:  pkgconfig(wlroots-0.20) >= 0.20.1
+BuildRequires:  pkgconfig(wlroots-0.20) < 0.21
 BuildRequires:  pkgconfig(xkbcommon) >= 1.10.0
 BuildRequires:  pkgconfig(libinput) >= 1.29
 BuildRequires:  pkgconfig(libeis-1.0) >= 1.3
@@ -30,7 +31,7 @@ BuildRequires:  pkgconfig(pangocairo)
 BuildRequires:  pkgconfig(libdrm) >= 2.4.129
 BuildRequires:  pkgconfig(libdisplay-info) >= 0.3
 BuildRequires:  pkgconfig(libudev)
-BuildRequires:  pkgconfig(libsystemd)
+BuildRequires:  pkgconfig(libsystemd) >= 243
 BuildRequires:  pkgconfig(xcb)
 BuildRequires:  pkgconfig(xcb-icccm)
 BuildRequires:  pkgconfig(xcb-ewmh)
@@ -44,6 +45,8 @@ BuildRequires:  pkgconfig(jemalloc)
 BuildRequires:  systemd-rpm-macros
 
 Requires:       xorg-x11-server-Xwayland
+Recommends:     systemd >= 254
+Recommends:     dejavu-sans-fonts
 Requires:       xdg-desktop-portal-umbriel-git
 Provides:       umbriel = %{version}-%{release}
 Conflicts:      umbriel
@@ -51,14 +54,14 @@ Conflicts:      umbriel-nightly
 
 %description
 Unofficial RPM of the Umbriel Wayland compositor,
-built from an pinned upstream main commit for Fedora 45. The matching
+built from a pinned upstream main commit for Fedora. The matching
 Umbriel portal backend is a separate RPM.
 
 %prep
 %autosetup -n umbriel-%{version}
 
 %build
-%meson -Dtests=disabled -Dharness=disabled
+%meson --buildtype=release -Dtests=disabled -Dharness=disabled -Dlocaled=enabled
 %meson_build
 
 %install
@@ -72,6 +75,12 @@ install -d %{buildroot}%{_datadir}/bash-completion/completions \
 %{buildroot}%{_bindir}/umbriel completions bash > %{buildroot}%{_datadir}/bash-completion/completions/umbriel
 %{buildroot}%{_bindir}/umbriel completions zsh > %{buildroot}%{_datadir}/zsh/site-functions/_umbriel
 %{buildroot}%{_bindir}/umbriel completions fish > %{buildroot}%{_datadir}/fish/vendor_completions.d/umbriel.fish
+
+%post
+%systemd_user_post umbriel.service umbriel-session.target umbriel-shutdown.target
+
+%preun
+%systemd_user_preun umbriel.service umbriel-session.target umbriel-shutdown.target
 
 %files
 %license LICENSE
