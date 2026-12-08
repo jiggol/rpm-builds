@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           topdir="$GITHUB_WORKSPACE/rpmbuild"
-          git clone --depth 1 --branch "$TAG" "https://github.com/foot-dev/$PACKAGE.git" upstream
+          git clone --depth 1 --branch "$TAG" "https://codeberg.org/dnkl/$PACKAGE.git" upstream
           test "$(python3 -c 'import re,pathlib; s=pathlib.Path("upstream/meson.build").read_text(); print(re.search(r"\bversion\s*:\s*\x27([0-9]+\.[0-9]+\.[0-9]+)", s).group(1))')" = "$VERSION"
           git -C upstream rev-parse HEAD
           git -C upstream archive --format=tar --prefix="$PACKAGE-$VERSION/" HEAD |
