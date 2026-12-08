@@ -2,7 +2,7 @@
 
 Name:           umbriel
 Version:        %{upstream_version}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Umbriel Wayland compositor
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel
@@ -44,7 +44,8 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       xorg-x11-server-Xwayland
 Requires:       xdg-desktop-portal-umbriel >= 1.0.0
-Obsoletes:      umbriel-git < %{version}
+Conflicts:      xdg-desktop-portal-umbriel-git
+Conflicts:      umbriel-git
 Obsoletes:      umbriel-nightly < %{version}
 
 %description
