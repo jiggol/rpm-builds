@@ -57,6 +57,7 @@ ScreenCast, Screenshot, and InputCapture portals.
 %doc README.md
 %{_libexecdir}/xdg-desktop-portal-umbriel
 %{_libexecdir}/umbriel-share-picker
+%{_bindir}/umbriel-global-shortcuts-editor
 %{_datadir}/xdg-desktop-portal/portals/umbriel.portal
 %{_datadir}/xdg-desktop-portal/umbriel-portals.conf
 %{_datadir}/xdg-desktop-portal-umbriel/assets/
