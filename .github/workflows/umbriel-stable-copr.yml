@@ -1,0 +1,145 @@
+name: Build Umbriel Stable RPMs on COPR
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/umbriel-stable-copr.yml
+      - specs/umbriel.spec
+      - specs/xdg-desktop-portal-umbriel.spec
+  schedule:
+    - cron: '31 3 * * *' # 12:31 KST
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild even if this version is already published
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: umbriel-stable-copr
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: COPR / ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: fedora:45
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [umbriel, xdg-desktop-portal-umbriel]
+    defaults:
+      run:
+        shell: bash
+    env:
+      PACKAGE: ${{ matrix.package }}
+      COPR_PROJECT: jiggol/favorites
+      COPR_CHROOT: fedora-45-x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SRPM and COPR tools
+        run: |
+          set -euo pipefail
+          dnf -y install git rpm-build redhat-rpm-config tar gzip copr-cli python3-copr
+      - id: source
+        name: Resolve stable tag and prepare versioned spec
+        run: |
+          set -euo pipefail
+          url="https://github.com/noctalia-dev/$PACKAGE.git"
+          tag="$(git ls-remote --tags --refs "$url" |
+            awk '{sub(/^refs\/tags\//, "", $2); if ($2 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/) print $2}' |
+            sort -V | tail -n 1)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${tag#v}"
+          topdir="$GITHUB_WORKSPACE/rpmbuild"
+          mkdir -p "$topdir"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+          # Persist the exact upstream version in the SRPM's spec.
+          # A command-line RPM macro alone would be lost when COPR rebuilds it.
+          sed "s/^%{!?upstream_version:%global upstream_version .*}$/%global upstream_version $version/" \
+            "specs/$PACKAGE.spec" > "$topdir/SPECS/$PACKAGE.spec"
+          test "$(rpmspec -q --srpm --qf '%{VERSION}' "$topdir/SPECS/$PACKAGE.spec")" = "$version"
+          nvr="$(rpmspec -q --srpm --qf '%{VERSION}-%{RELEASE}' "$topdir/SPECS/$PACKAGE.spec")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "nvr=$nvr" >> "$GITHUB_OUTPUT"
+          echo "$PACKAGE $tag ($nvr)"
+      - id: existing
+        name: Check for existing COPR builds
+        env:
+          NVR: ${{ steps.source.outputs.nvr }}
+          REBUILD: ${{ inputs.rebuild || false }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request
+
+          owner, project = os.environ["COPR_PROJECT"].split("/", 1)
+          package = os.environ["PACKAGE"]
+          target = os.environ["COPR_CHROOT"]
+          nvr = os.environ["NVR"]
+          force = os.environ["REBUILD"].lower() == "true"
+          skip = False
+          offset = 0
+          while not skip:
+              query = urllib.parse.urlencode(dict(ownername=owner, projectname=project,
+                  packagename=package, limit=100, offset=offset))
+              url = "https://copr.fedorainfracloud.org/api_3/build/list?" + query
+              with urllib.request.urlopen(url, timeout=30) as response:
+                  data = json.load(response)
+              items = data["items"]
+              for build in items:
+                  if target not in build.get("chroots", []):
+                      continue
+                  source = build.get("source_package") or {}
+                  if source.get("version") != nvr:
+                      continue
+                  state = build["state"]
+                  if state in ("pending", "starting", "running", "importing", "waiting", "forked"):
+                      print(f"Build {build['id']} is already {state}")
+                      skip = True
+                  elif state == "succeeded" and not force:
+                      print(f"Build {build['id']} already succeeded for {nvr}")
+                      skip = True
+              if len(items) < 100:
+                  break
+              offset += len(items)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"skip={str(skip).lower()}", file=output)
+          PY
+      - name: Create source RPM
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.source.outputs.tag }}
+          VERSION: ${{ steps.source.outputs.version }}
+          NVR: ${{ steps.source.outputs.nvr }}
+        run: |
+          set -euo pipefail
+          topdir="$GITHUB_WORKSPACE/rpmbuild"
+          git clone --depth 1 --branch "$TAG" "https://github.com/noctalia-dev/$PACKAGE.git" upstream
+          test "$(cat upstream/VERSION)" = "$VERSION"
+          git -C upstream rev-parse HEAD
+          git -C upstream archive --format=tar --prefix="$PACKAGE-$VERSION/" HEAD |
+            gzip -n > "$topdir/SOURCES/$PACKAGE-$VERSION.tar.gz"
+          rpmbuild -bs --nodeps --define "_topdir $topdir" "$topdir/SPECS/$PACKAGE.spec"
+          test -f "$topdir/SRPMS/$PACKAGE-$NVR.src.rpm"
+      - name: Submit source RPM and wait for COPR
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          NVR: ${{ steps.source.outputs.nvr }}
+        run: |
+          set -euo pipefail
+          test -n "$COPR_CONFIG" || { echo 'COPR_CONFIG secret is missing' >&2; exit 1; }
+          umask 077
+          config="$(mktemp)"
+          trap 'rm -f "$config"' EXIT
+          printf '%s\n' "$COPR_CONFIG" > "$config"
+          unset COPR_CONFIG
+          copr-cli --config "$config" build --chroot "$COPR_CHROOT" "$COPR_PROJECT" \
+            "$GITHUB_WORKSPACE/rpmbuild/SRPMS/$PACKAGE-$NVR.src.rpm"
