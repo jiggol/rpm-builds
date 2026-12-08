@@ -43,7 +43,7 @@ BuildRequires:  pkgconfig(jemalloc)
 BuildRequires:  systemd-rpm-macros
 
 Requires:       xorg-x11-server-Xwayland
-Requires:       xdg-desktop-portal-umbriel
+Requires:       xdg-desktop-portal-umbriel >= 1.0.0
 Obsoletes:      umbriel-git < %{version}
 Obsoletes:      umbriel-nightly < %{version}
 
@@ -63,6 +63,13 @@ Umbriel portal backend is a separate RPM.
 %meson_install
 # Fedora uses systemd; exclude upstream dinit service files.
 rm -rf %{buildroot}%{_prefix}/lib/dinit.d
+# Generate shell completions from the built native binary, per upstream PACKAGING.md.
+install -d %{buildroot}%{_datadir}/bash-completion/completions \
+           %{buildroot}%{_datadir}/zsh/site-functions \
+           %{buildroot}%{_datadir}/fish/vendor_completions.d
+%{buildroot}%{_bindir}/umbriel completions bash > %{buildroot}%{_datadir}/bash-completion/completions/umbriel
+%{buildroot}%{_bindir}/umbriel completions zsh > %{buildroot}%{_datadir}/zsh/site-functions/_umbriel
+%{buildroot}%{_bindir}/umbriel completions fish > %{buildroot}%{_datadir}/fish/vendor_completions.d/umbriel.fish
 
 %files
 %license LICENSE
@@ -74,3 +81,6 @@ rm -rf %{buildroot}%{_prefix}/lib/dinit.d
 %{_userunitdir}/umbriel.service
 %{_userunitdir}/umbriel-session.target
 %{_userunitdir}/umbriel-shutdown.target
+%{_datadir}/bash-completion/completions/umbriel
+%{_datadir}/zsh/site-functions/_umbriel
+%{_datadir}/fish/vendor_completions.d/umbriel.fish
