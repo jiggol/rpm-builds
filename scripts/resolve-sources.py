@@ -4,7 +4,7 @@ import datetime, json, pathlib, re, subprocess, tempfile, urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PACKAGES = ["foot", "foot-git", "umbriel", "umbriel-git",
             "xdg-desktop-portal-umbriel", "xdg-desktop-portal-umbriel-git",
-            "noctalia", "noctalia-git", "cockpit-file-sharing"]
+            "noctalia", "noctalia-git", "luciole", "luciole-git", "cockpit-file-sharing"]
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 def run(*args):
     return subprocess.check_output(args, text=True).strip()

@@ -5,7 +5,7 @@ spec="$(realpath "$1")"
 out="$(realpath -m "$2")"
 package="$(basename "$spec" .spec)"
 case "$package" in
-  foot|foot-git|umbriel|umbriel-git|xdg-desktop-portal-umbriel|xdg-desktop-portal-umbriel-git|noctalia|noctalia-git|cockpit-file-sharing) ;;
+  foot|foot-git|umbriel|umbriel-git|xdg-desktop-portal-umbriel|xdg-desktop-portal-umbriel-git|noctalia|noctalia-git|luciole|luciole-git|cockpit-file-sharing) ;;
   *) echo "Unsupported package $package" >&2; exit 1 ;;
 esac
 dir="$root/packages/$package"
@@ -39,6 +39,10 @@ else
   sed -e "s/^%{!?upstream_version:%global upstream_version .*}$/%global upstream_version $version/" \
       -e "s/^%{!?snapshot:%global snapshot .*}$/%global snapshot $snapshot/" \
       "$spec" > "$spec_out"
+  if [[ "$base" == luciole ]]; then
+    sed -i "1i%global upstream_revision $revision" "$spec_out"
+    cp "$dir/dev.noctalia.luciole.metainfo.xml" "$topdir/SOURCES/"
+  fi
   test "$(rpmspec --define 'dist %{nil}' -q --srpm --qf '%{VERSION}-%{RELEASE}' "$spec_out")" = "$nvr"
   if [[ "$package" == foot ]]; then
     source_url="https://codeberg.org/dnkl/foot/releases/download/$version/foot-$version.tar.gz"

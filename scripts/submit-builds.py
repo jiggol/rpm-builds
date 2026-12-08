@@ -42,7 +42,6 @@ def missing_targets(name, lock, targets, force):
 def main():
     ref = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     force = os.getenv("FORCE_REBUILD", "false").lower() == "true"
-    pilot = os.getenv("GITHUB_REF_NAME") == "copr-scm-pilot"
     errors = []
     with tempfile.TemporaryDirectory() as d:
         config = pathlib.Path(d) / "copr"
@@ -54,7 +53,7 @@ def main():
             targets = (["alma+epel-10-x86_64_v2"] if name == "cockpit-file-sharing"
                        else ["fedora-44-x86_64", "fedora-45-x86_64", "fedora-rawhide-x86_64"])
             try:
-                selected = missing_targets(name, lock, targets, force or (pilot and name != "foot"))
+                selected = missing_targets(name, lock, targets, force)
                 if not selected:
                     print(name, lock["nvr"], "already built or queued", flush=True)
                     continue
