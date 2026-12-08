@@ -1,0 +1,50 @@
+name: Foot COPR SCM pilot
+
+on:
+  push:
+    branches: [copr-scm-pilot]
+    paths:
+      - .github/workflows/foot-scm-pilot.yml
+      - .copr/Makefile
+      - scripts/prepare-srpm.sh
+      - packages/foot/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foot-copr-scm-pilot
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: fedora:45
+    steps:
+      - name: Install COPR client
+        run: dnf -y install copr-cli
+      - name: Request SCM build
+        shell: bash
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          SOURCE_REF: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test -n "$COPR_CONFIG"
+          umask 077
+          config="$(mktemp)"
+          trap 'rm -f "$config"' EXIT
+          printf '%s\n' "$COPR_CONFIG" > "$config"
+          unset COPR_CONFIG
+          copr-cli --config "$config" buildscm \
+            --clone-url https://github.com/jiggol/rpm-builds.git \
+            --commit "$SOURCE_REF" \
+            --subdir packages/foot --spec foot.spec \
+            --method make_srpm \
+            --chroot fedora-44-x86_64 \
+            --chroot fedora-45-x86_64 \
+            --chroot fedora-rawhide-x86_64 \
+            jiggol/favorites
