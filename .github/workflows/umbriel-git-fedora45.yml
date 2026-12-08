@@ -1,13 +1,12 @@
-name: Build Umbriel and Portal Nightly RPMs for Fedora 45
+name: Build Umbriel and Portal Stable RPMs for Fedora 45
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - .github/workflows/umbriel-git-fedora45.yml
-      - specs/umbriel-nightly.spec
-      - specs/xdg-desktop-portal-umbriel-nightly.spec
+      - specs/umbriel.spec
+      - specs/xdg-desktop-portal-umbriel.spec
   schedule:
     - cron: '31 3 * * *' # 12:31 KST, daily
   workflow_dispatch:
@@ -16,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: umbriel-nightly-fedora45
+  group: umbriel-stable-fedora45
   cancel-in-progress: false
 
 jobs:
@@ -24,38 +23,44 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.upstream.outputs.build }}
-      sha: ${{ steps.upstream.outputs.sha }}
       tag: ${{ steps.upstream.outputs.tag }}
-      short_sha: ${{ steps.upstream.outputs.short_sha }}
-      snapshot: ${{ steps.upstream.outputs.snapshot }}
+      version: ${{ steps.upstream.outputs.version }}
+      portal_version: ${{ steps.upstream.outputs.portal_version }}
+      upstream_tag: ${{ steps.upstream.outputs.upstream_tag }}
+      portal_tag: ${{ steps.upstream.outputs.portal_tag }}
+      sha: ${{ steps.upstream.outputs.sha }}
       portal_sha: ${{ steps.upstream.outputs.portal_sha }}
-      portal_snapshot: ${{ steps.upstream.outputs.portal_snapshot }}
     steps:
       - id: upstream
-        name: Check latest Umbriel main commit
+        name: Resolve latest stable upstream tags
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          sha="$(gh api repos/noctalia-dev/umbriel/commits/main --jq .sha)"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-          short_sha="${sha:0:12}"
-          portal_sha="$(gh api repos/noctalia-dev/xdg-desktop-portal-umbriel/commits/main --jq .sha)"
-          [[ "$portal_sha" =~ ^[0-9a-f]{40}$ ]]
-          portal_short="${portal_sha:0:12}"
-          tag="umbriel-nightly-${short_sha}-portal-${portal_short}-fedora45"
-          date="$(gh api "repos/noctalia-dev/umbriel/commits/$sha" --jq '.commit.committer.date' | cut -c1-10 | tr -d '-')"
-          [[ "$date" =~ ^[0-9]{8}$ ]]
-          portal_date="$(gh api "repos/noctalia-dev/xdg-desktop-portal-umbriel/commits/$portal_sha" --jq '.commit.committer.date' | cut -c1-10 | tr -d '-')"
-          [[ "$portal_date" =~ ^[0-9]{8}$ ]]
+          latest_tag() {
+            git ls-remote --tags --refs "https://github.com/noctalia-dev/$1.git" |
+              awk '{sub(/^refs\/tags\//, "", $2); if ($2 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/) print $2}' |
+              sort -V | tail -n 1
+          }
+          upstream_tag="$(latest_tag umbriel)"
+          portal_tag="$(latest_tag xdg-desktop-portal-umbriel)"
+          [[ "$upstream_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$portal_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${upstream_tag#v}"
+          portal_version="${portal_tag#v}"
+          sha="$(gh api "repos/noctalia-dev/umbriel/commits/$upstream_tag" --jq .sha)"
+          portal_sha="$(gh api "repos/noctalia-dev/xdg-desktop-portal-umbriel/commits/$portal_tag" --jq .sha)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ && "$portal_sha" =~ ^[0-9a-f]{40}$ ]]
+          tag="umbriel-$version-portal-$portal_version-fedora45"
           {
+            echo "version=$version"
+            echo "portal_version=$portal_version"
+            echo "upstream_tag=$upstream_tag"
+            echo "portal_tag=$portal_tag"
             echo "sha=$sha"
             echo "portal_sha=$portal_sha"
-            echo "portal_snapshot=git${portal_date}.${portal_short}"
             echo "tag=$tag"
-            echo "short_sha=$short_sha"
-            echo "snapshot=git${date}.${short_sha}"
           } >> "$GITHUB_OUTPUT"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'build=false' >> "$GITHUB_OUTPUT"
@@ -77,53 +82,54 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install RPM build requirements
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          PORTAL_VERSION: ${{ needs.check.outputs.portal_version }}
         run: |
           set -euo pipefail
           dnf -y install rpm-build rpmdevtools redhat-rpm-config git tar gzip findutils
-          dnf -y builddep specs/umbriel-nightly.spec specs/xdg-desktop-portal-umbriel-nightly.spec
-      - name: Archive exact upstream commit
+          dnf -y builddep --define "upstream_version $VERSION" specs/umbriel.spec
+          dnf -y builddep --define "upstream_version $PORTAL_VERSION" specs/xdg-desktop-portal-umbriel.spec
+      - name: Archive pinned release commits
         env:
+          VERSION: ${{ needs.check.outputs.version }}
+          PORTAL_VERSION: ${{ needs.check.outputs.portal_version }}
           SOURCE_SHA: ${{ needs.check.outputs.sha }}
-          SNAPSHOT: ${{ needs.check.outputs.snapshot }}
           PORTAL_SHA: ${{ needs.check.outputs.portal_sha }}
         run: |
           set -euo pipefail
           topdir="$GITHUB_WORKSPACE/rpmbuild"
           mkdir -p "$topdir"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
-          git clone --filter=blob:none https://github.com/noctalia-dev/umbriel.git upstream
-          git -C upstream checkout --detach "$SOURCE_SHA"
-          test "$(git -C upstream rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(cat upstream/VERSION)" = '0.1.0'
-          git -C upstream archive --format=tar --prefix=umbriel-0.1.0/ "$SOURCE_SHA" \
-            | gzip -n > "$topdir/SOURCES/umbriel-0.1.0.tar.gz"
-          cp specs/umbriel-nightly.spec "$topdir/SPECS/"
-          git clone --filter=blob:none https://github.com/noctalia-dev/xdg-desktop-portal-umbriel.git portal-upstream
-          git -C portal-upstream checkout --detach "$PORTAL_SHA"
-          test "$(git -C portal-upstream rev-parse HEAD)" = "$PORTAL_SHA"
-          git -C portal-upstream archive --format=tar --prefix=xdg-desktop-portal-umbriel-0.1.0/ "$PORTAL_SHA" \
-            | gzip -n > "$topdir/SOURCES/xdg-desktop-portal-umbriel-0.1.0.tar.gz"
-          cp specs/xdg-desktop-portal-umbriel-nightly.spec "$topdir/SPECS/"
-          echo "Building commit $SOURCE_SHA ($SNAPSHOT)"
-      - name: Build binary RPM and source RPM
+          archive_release() {
+            local project="$1" version="$2" sha="$3"
+            git clone --filter=blob:none "https://github.com/noctalia-dev/$project.git" "$project-upstream"
+            git -C "$project-upstream" checkout --detach "$sha"
+            test "$(git -C "$project-upstream" rev-parse HEAD)" = "$sha"
+            test "$(cat "$project-upstream/VERSION")" = "$version"
+            git -C "$project-upstream" archive --format=tar --prefix="$project-$version/" "$sha" |
+              gzip -n > "$topdir/SOURCES/$project-$version.tar.gz"
+            cp "specs/$project.spec" "$topdir/SPECS/"
+          }
+          archive_release umbriel "$VERSION" "$SOURCE_SHA"
+          archive_release xdg-desktop-portal-umbriel "$PORTAL_VERSION" "$PORTAL_SHA"
+      - name: Build binary and source RPMs
         env:
-          SNAPSHOT: ${{ needs.check.outputs.snapshot }}
-          PORTAL_SNAPSHOT: ${{ needs.check.outputs.portal_snapshot }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PORTAL_VERSION: ${{ needs.check.outputs.portal_version }}
         run: |
           set -euo pipefail
-          test "$(rpm --eval '%{?dist}')" = '.fc45' || { echo 'Expected .fc45 RPM release tag' >&2; exit 1; }
-          rpmbuild -ba \
-            --define "_topdir $GITHUB_WORKSPACE/rpmbuild" \
-            --define "snapshot $SNAPSHOT" \
-            "$GITHUB_WORKSPACE/rpmbuild/SPECS/umbriel-nightly.spec"
-          rpmbuild -ba \
-            --define "_topdir $GITHUB_WORKSPACE/rpmbuild" \
-            --define "snapshot $PORTAL_SNAPSHOT" \
-            "$GITHUB_WORKSPACE/rpmbuild/SPECS/xdg-desktop-portal-umbriel-nightly.spec"
-          rpm -qp --queryformat '%{NAME} %{VERSION}-%{RELEASE} %{ARCH}\n' \
-            "$GITHUB_WORKSPACE"/rpmbuild/RPMS/x86_64/*.rpm
+          topdir="$GITHUB_WORKSPACE/rpmbuild"
+          test "$(rpm --eval '%{?dist}')" = '.fc45'
+          rpmbuild -ba --define "_topdir $topdir" --define "upstream_version $VERSION" "$topdir/SPECS/umbriel.spec"
+          rpmbuild -ba --define "_topdir $topdir" --define "upstream_version $PORTAL_VERSION" "$topdir/SPECS/xdg-desktop-portal-umbriel.spec"
+          test -f "$topdir/RPMS/x86_64/umbriel-$VERSION-1.fc45.x86_64.rpm"
+          test -f "$topdir/RPMS/x86_64/xdg-desktop-portal-umbriel-$PORTAL_VERSION-1.fc45.x86_64.rpm"
+          test -f "$topdir/SRPMS/umbriel-$VERSION-1.fc45.src.rpm"
+          test -f "$topdir/SRPMS/xdg-desktop-portal-umbriel-$PORTAL_VERSION-1.fc45.src.rpm"
+          rpm -qp --queryformat '%{NAME} %{VERSION}-%{RELEASE} %{ARCH}\n' "$topdir"/RPMS/x86_64/*.rpm
       - uses: actions/upload-artifact@v4
         with:
-          name: umbriel-nightly-${{ needs.check.outputs.short_sha }}-fedora45
+          name: umbriel-stable-fedora45
           path: |
             rpmbuild/RPMS/**/*.rpm
             rpmbuild/SRPMS/*.src.rpm
@@ -138,130 +144,46 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: umbriel-nightly-${{ needs.check.outputs.short_sha }}-fedora45
+          name: umbriel-stable-fedora45
           path: out
-      - name: Generate changelog from upstream commits
-        uses: actions/github-script@v8
+      - name: Generate release notes
         env:
-          PACKAGE_TAG: ${{ needs.check.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ needs.check.outputs.upstream_tag }}
+          PORTAL_TAG: ${{ needs.check.outputs.portal_tag }}
           UPSTREAM_SHA: ${{ needs.check.outputs.sha }}
           PORTAL_SHA: ${{ needs.check.outputs.portal_sha }}
-        with:
-          script: |
-            const fs = require('node:fs');
-            const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/');
-            const currentTag = process.env.PACKAGE_TAG;
-            const umSha = process.env.UPSTREAM_SHA;
-            const portalSha = process.env.PORTAL_SHA;
-            const tagPattern = /^umbriel-nightly-([0-9a-f]{12})-portal-([0-9a-f]{12})(?:-fedora(?:44|45))?$/;
-          
-            const notes = [
-              'Unofficial Fedora 45 RPM builds from pinned upstream Git commits.',
-              '',
-              '- Umbriel: [\`' + umSha.slice(0, 12) + '\`](https://github.com/noctalia-dev/umbriel/commit/' + umSha + ')',
-              '- XDG Desktop Portal: [\`' + portalSha.slice(0, 12) + '\`](https://github.com/noctalia-dev/xdg-desktop-portal-umbriel/commit/' + portalSha + ')',
-              '',
-            ];
-          
-            let previous = null;
-            try {
-              const { data: releases } = await github.rest.repos.listReleases({ owner, repo, per_page: 100 });
-              previous = releases.find(r => !r.draft && r.tag_name !== currentTag && tagPattern.test(r.tag_name)) || null;
-            } catch (error) {
-              core.warning('Unable to read previous releases: ' + error.message);
-            }
-            const match = previous && previous.tag_name.match(tagPattern);
-            if (previous) {
-              notes.push('Compared with [previous Nightly release](' + previous.html_url + ').', '');
-            } else {
-              notes.push('No previous Umbriel Nightly release was found; commit history comparison is unavailable.', '');
-            }
-          
-            async function addChanges(label, upstreamRepo, base, head) {
-              notes.push('## ' + label);
-              if (!base) {
-                notes.push('Initial tracked release; no previous upstream commit is available.', '');
-                return;
-              }
-              if (head.startsWith(base)) {
-                notes.push('No new upstream commits.', '');
-                return;
-              }
-              const compareUrl = 'https://github.com/noctalia-dev/' + upstreamRepo + '/compare/' + base + '...' + head;
-              notes.push('[Full upstream comparison](' + compareUrl + ')', '');
-              try {
-                const commits = [];
-                let total = 0;
-                let status = '';
-                for (let page = 1; page <= 3; page++) {
-                  const { data } = await github.rest.repos.compareCommitsWithBasehead({
-                    owner: 'noctalia-dev', repo: upstreamRepo,
-                    basehead: base + '...' + head, per_page: 100, page,
-                  });
-                  total = data.total_commits;
-                  status = data.status;
-                  commits.push(...data.commits);
-                  if (commits.length >= total || data.commits.length < 100) break;
-                }
-                if (status !== 'ahead' && status !== 'identical') {
-                  notes.push('**History warning:** upstream comparison status is \`' + status + '\`.', '');
-                }
-                const groups = new Map([
-                  ['Breaking changes', []],
-                  ['Features', []],
-                  ['Bug fixes', []],
-                  ['Performance', []],
-                  ['Other changes', []],
-                ]);
-                for (const commit of commits) {
-                  const message = commit.commit.message;
-                  const title = message.split(/\r?\n/, 1)[0];
-                  if (/^Merge (pull request|branch)\b/i.test(title)) continue;
-                  const conventional = title.match(/^([a-z]+)(?:\([^)]+\))?(!)?:\s*/i);
-                  const type = conventional ? conventional[1].toLowerCase() : '';
-                  const breaking = Boolean(conventional && conventional[2]) || /BREAKING[ -]CHANGE:/i.test(message);
-                  const section = breaking ? 'Breaking changes'
-                    : type === 'feat' ? 'Features'
-                    : type === 'fix' ? 'Bug fixes'
-                    : type === 'perf' ? 'Performance' : 'Other changes';
-                  const cleanTitle = title.replace(/[\[\]`]/g, c => '\\' + c);
-                  groups.get(section).push('- ' + cleanTitle + ' ([\`' + commit.sha.slice(0, 7) + '\`](' + commit.html_url + '))');
-                }
-                let shown = 0;
-                for (const [section, entries] of groups) {
-                  if (!entries.length) continue;
-                  shown += entries.length;
-                  notes.push('### ' + section, ...entries, '');
-                }
-                if (!shown) notes.push('No non-merge commits in this comparison.', '');
-                if (total > commits.length) {
-                  notes.push('**Note:** Only ' + commits.length + ' of ' + total + ' commits were returned by the GitHub comparison API. See the full comparison above.', '');
-                }
-              } catch (error) {
-                core.warning('Unable to generate ' + label + ' changelog: ' + error.message);
-                notes.push('Could not retrieve the commit list; use the full comparison link above.', '');
-              }
-            }
-          
-            await addChanges('Umbriel', 'umbriel', match ? match[1] : null, umSha);
-            await addChanges('XDG Desktop Portal', 'xdg-desktop-portal-umbriel', match ? match[2] : null, portalSha);
-            fs.writeFileSync('release-notes.md', notes.join('\n') + '\n', 'utf8');
-            core.info('Generated release-notes.md from the previous published Nightly release.');
+        run: |
+          set -euo pipefail
+          {
+            echo 'Unofficial Fedora 45 RPM builds from stable upstream tags.'
+            echo
+            echo "- Umbriel: [$UPSTREAM_TAG](https://github.com/noctalia-dev/umbriel/tree/$UPSTREAM_TAG) ($UPSTREAM_SHA)"
+            echo "- XDG Desktop Portal: [$PORTAL_TAG](https://github.com/noctalia-dev/xdg-desktop-portal-umbriel/tree/$PORTAL_TAG) ($PORTAL_SHA)"
+            for project in umbriel xdg-desktop-portal-umbriel; do
+              if [[ "$project" == umbriel ]]; then tag="$UPSTREAM_TAG"; else tag="$PORTAL_TAG"; fi
+              echo
+              echo "## $project $tag"
+              if ! gh api "repos/noctalia-dev/$project/releases/tags/$tag" --jq '.body // ""'; then
+                echo "See [upstream tag](https://github.com/noctalia-dev/$project/tree/$tag)."
+              fi
+            done
+          } > release-notes.md
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          UPSTREAM_SHA: ${{ needs.check.outputs.sha }}
-          PORTAL_SHA: ${{ needs.check.outputs.portal_sha }}
           PACKAGE_TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PORTAL_VERSION: ${{ needs.check.outputs.portal_version }}
         run: |
           set -euo pipefail
           mapfile -d '' packages < <(find out -type f -name '*.rpm' -print0)
-          (( ${#packages[@]} >= 4 )) || { echo 'Expected RPM and SRPM' >&2; exit 1; }
+          (( ${#packages[@]} >= 4 )) || { echo 'Expected RPM and SRPM for both packages' >&2; exit 1; }
           if gh release view "$PACKAGE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Already released $PACKAGE_TAG"
             exit 0
           fi
           gh release create "$PACKAGE_TAG" "${packages[@]}" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Umbriel + Portal Nightly for Fedora 45" \
+            --title "Umbriel $VERSION + Portal $PORTAL_VERSION for Fedora 45" \
             --notes-file release-notes.md
