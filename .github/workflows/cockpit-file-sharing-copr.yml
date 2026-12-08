@@ -1,0 +1,164 @@
+name: Build 45Drives Cockpit File Sharing on COPR
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/cockpit-file-sharing-copr.yml
+  schedule:
+    - cron: '17 3 * * *' # 12:17 KST
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild even if this version is already published
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cockpit-file-sharing-copr
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: COPR / ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: fedora:45
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [cockpit-file-sharing]
+    defaults:
+      run:
+        shell: bash
+    env:
+      PACKAGE: ${{ matrix.package }}
+      COPR_PROJECT: jiggol/favorites
+      COPR_CHROOTS: alma+epel-10-x86_64_v2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SRPM and COPR tools
+        run: |
+          set -euo pipefail
+          dnf -y install git rpm-build redhat-rpm-config tar gzip copr-cli python3-copr curl jq
+      - id: source
+        name: Prepare upstream EL9 SRPM for EL10
+        run: |
+          set -euo pipefail
+          release="$(curl -fsSL --retry 3 https://api.github.com/repos/45Drives/cockpit-file-sharing/releases/latest)"
+          tag="$(jq -er .tag_name <<< "$release")"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          srpm_url="$(jq -er '[.assets[] | select(.name | endswith(".el9.src.rpm")) | .browser_download_url] | first' <<< "$release")"
+          [[ "$srpm_url" == "https://github.com/45Drives/cockpit-file-sharing/releases/download/$tag/"* ]]
+          topdir="$GITHUB_WORKSPACE/rpmbuild"
+          mkdir -p "$topdir"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+          curl -fsSL --retry 3 -o /tmp/upstream.src.rpm "$srpm_url"
+          test "v$(rpm -qp --qf '%{VERSION}' /tmp/upstream.src.rpm)" = "$tag"
+          rpm -ivh --define "_topdir $topdir" /tmp/upstream.src.rpm
+          spec="$topdir/SPECS/$PACKAGE.spec"
+          test -f "$spec"
+          sed -i 's/OS_PACKAGE_RELEASE=el9/OS_PACKAGE_RELEASE=el10/g' "$spec"
+          python3 - "$spec" <<'PY'
+          import pathlib, re, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          deps = "BuildRequires: make, git, curl, ca-certificates, nodejs, npm, jq, moreutils, python3, gcc, gcc-c++, tar, gzip\n"
+          s, n = re.subn(r"(?m)^%description\b", lambda m: deps + "\n" + m.group(), s, count=1)
+          assert n == 1
+          # Install the same Yarn toolchain as the previously successful EL10 workflow.
+          bootstrap = 'export PATH="$PWD/.copr-node/bin:$PATH"\nnpm install --global --prefix "$PWD/.copr-node" --force corepack\ncorepack enable --install-directory "$PWD/.copr-node/bin"\ncorepack prepare yarn@4.6.0 --activate\n'
+          s, n = re.subn(r"(?m)^%build[ \t]*$", lambda m: m.group() + "\n" + bootstrap, s, count=1)
+          assert n == 1
+          # The install phase can invoke make/yarn again.
+          s = re.sub(r"(?m)^%install[ \t]*$", lambda m: m.group() + '\nexport PATH="$PWD/.copr-node/bin:$PATH"\n', s, count=1)
+          p.write_text(s)
+          PY
+          nvr="$(rpmspec --define 'dist .el10' -q --srpm --qf '%{VERSION}-%{RELEASE}' "$spec")"
+          echo "nvr=$nvr" >> "$GITHUB_OUTPUT"
+          echo "$PACKAGE $tag ($nvr)"
+      - id: existing
+        name: Check for existing COPR builds
+        env:
+          NVR: ${{ steps.source.outputs.nvr }}
+          REBUILD: ${{ inputs.rebuild || false }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request
+
+          owner, project = os.environ["COPR_PROJECT"].split("/", 1)
+          package = os.environ["PACKAGE"]
+          targets = os.environ["COPR_CHROOTS"].split()
+          nvr = os.environ["NVR"]
+          force = os.environ["REBUILD"].lower() == "true"
+          remaining = set(targets)
+          active = {"pending", "starting", "running", "importing", "waiting", "forked"}
+
+          def api(endpoint, **params):
+              url = "https://copr.fedorainfracloud.org/api_3/" + endpoint + "?" + urllib.parse.urlencode(params)
+              with urllib.request.urlopen(url, timeout=30) as response:
+                  return json.load(response)
+
+          offset = 0
+          while remaining:
+              items = api("build/list", ownername=owner, projectname=project,
+                          packagename=package, limit=100, offset=offset)["items"]
+              for build in items:
+                  source = build.get("source_package") or {}
+                  if source.get("version") != nvr:
+                      continue
+                  chroots = build.get("chroots", [])
+                  for target in remaining.intersection(chroots):
+                      # For multi-chroot builds, inspect each target independently.
+                      if isinstance(chroots, dict):
+                          state = chroots[target]
+                      elif len(chroots) == 1:
+                          state = build["state"]
+                      else:
+                          state = api("build-chroot", build_id=build["id"],
+                                      chrootname=target)["state"]
+                      if state in active or (state == "succeeded" and not force):
+                          print(f"Build {build['id']}: {target} already {state}")
+                          remaining.remove(target)
+              if len(items) < 100:
+                  break
+              offset += len(items)
+          missing = " ".join(target for target in targets if target in remaining)
+          print(f"Targets to build: {missing or 'none'}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"skip={str(not missing).lower()}", file=output)
+              print(f"chroots={missing}", file=output)
+          PY
+      - name: Create EL10 source RPM
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          NVR: ${{ steps.source.outputs.nvr }}
+        run: |
+          set -euo pipefail
+          topdir="$GITHUB_WORKSPACE/rpmbuild"
+          rpmbuild -bs --nodeps --define "dist .el10" --define "_topdir $topdir" "$topdir/SPECS/$PACKAGE.spec"
+          test -f "$topdir/SRPMS/$PACKAGE-$NVR.src.rpm"
+      - name: Submit source RPM and wait for COPR
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          BUILD_CHROOTS: ${{ steps.existing.outputs.chroots }}
+          NVR: ${{ steps.source.outputs.nvr }}
+        run: |
+          set -euo pipefail
+          test -n "$COPR_CONFIG" || { echo 'COPR_CONFIG secret is missing' >&2; exit 1; }
+          umask 077
+          config="$(mktemp)"
+          trap 'rm -f "$config"' EXIT
+          printf '%s\n' "$COPR_CONFIG" > "$config"
+          unset COPR_CONFIG
+          read -r -a targets <<< "$BUILD_CHROOTS"
+          (( ${#targets[@]} > 0 ))
+          args=()
+          for target in "${targets[@]}"; do args+=(--chroot "$target"); done
+          copr-cli --config "$config" build --enable-net on "${args[@]}" "$COPR_PROJECT" \
+            "$GITHUB_WORKSPACE/rpmbuild/SRPMS/$PACKAGE-$NVR.src.rpm"
