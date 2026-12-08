@@ -1,81 +1,110 @@
+# Based on Fedora's foot 1.28.0-2 SPEC (Aleksei Bavshin, Jakub Jelen).
+# Local changes: source archive from pinned Git, independent stable/git tracks.
+%global foot_terminfo foot-extra
+%global default_terminfo foot
+%global fcft_minver 3.3.1
 %{!?upstream_version:%global upstream_version 1.28.0}
+
 Name:           foot
 Version:        %{upstream_version}
-Release:        100%{?dist}
-Summary:        Fast, lightweight Wayland terminal emulator
+Release:        101%{?dist}
+Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
+
 License:        MIT AND CC-BY-SA-4.0
 URL:            https://codeberg.org/dnkl/foot
 Source0:        foot-%{version}.tar.gz
 
 BuildRequires:  gcc
-BuildRequires:  meson
-BuildRequires:  ninja-build
-BuildRequires:  pkgconfig
-BuildRequires:  pkgconfig(fcft)
-BuildRequires:  pkgconfig(tllist)
+BuildRequires:  meson >= 0.59.0
+BuildRequires:  desktop-file-utils
+BuildRequires:  python3
+BuildRequires:  systemd-rpm-macros
+BuildRequires:  libutempter
+BuildRequires:  pkgconfig(fcft) >= %{fcft_minver}
 BuildRequires:  pkgconfig(fontconfig)
-BuildRequires:  pkgconfig(freetype2)
+BuildRequires:  pkgconfig(libutf8proc)
 BuildRequires:  pkgconfig(pixman-1)
+BuildRequires:  pkgconfig(scdoc)
+BuildRequires:  pkgconfig(systemd)
+BuildRequires:  pkgconfig(tllist) >= 1.1.0
 BuildRequires:  pkgconfig(wayland-client)
 BuildRequires:  pkgconfig(wayland-cursor)
+BuildRequires:  pkgconfig(wayland-protocols) >= 1.41
 BuildRequires:  pkgconfig(wayland-scanner)
-BuildRequires:  pkgconfig(wayland-protocols)
 BuildRequires:  pkgconfig(xkbcommon)
-BuildRequires:  pkgconfig(libutf8proc)
-BuildRequires:  ncurses-devel
-BuildRequires:  /usr/bin/tic
-BuildRequires:  scdoc
-BuildRequires:  systemd-devel
-BuildRequires:  systemd-rpm-macros
-BuildRequires:  pkgconfig(systemd)
-BuildRequires:  bash-completion
-BuildRequires:  libutempter-devel
-BuildRequires:  python3
-Requires:       %{name}-terminfo = %{version}-%{release}
+BuildRequires:  tllist-static
+
+Requires:       fcft%{?_isa} >= %{fcft_minver}
+Recommends:     ncurses-base
+Requires:       (ncurses-base >= 6.4-5.20230520 if ncurses-base)
+Requires:       (%{name}-terminfo = %{version}-%{release} if %{name}-terminfo)
+Recommends:     /usr/bin/notify-send
+Recommends:     /usr/bin/xdg-open
 Requires:       hicolor-icon-theme
-Recommends:     libnotify
-Recommends:     xdg-utils
 Conflicts:      foot-git
 
 %description
-Unofficial Fedora build of the fast, lightweight Wayland terminal emulator.
+Fast, lightweight and minimalistic Wayland terminal emulator.
 
-%package terminfo
-Summary:        Terminfo for %{name}
-BuildArch:      noarch
+%package        terminfo
+Summary:        Terminfo files for the foot terminal
+BuildRequires:  /usr/bin/tic
+Requires:       ncurses-base
 Conflicts:      foot-git-terminfo
 
-%description terminfo
-Terminal capability definitions for foot and foot-direct.
+%description    terminfo
+%{summary}.
 
 %prep
-%autosetup -n foot-%{version}
+%autosetup -n foot-%{version} -p1
 
 %build
-%meson --wrap-mode=nodownload -Dtests=false -Ddocs=enabled -Dgrapheme-clustering=enabled -Dsystemd-units-dir=%{_userunitdir}
+%meson \
+    -Dterminfo-base-name=%{foot_terminfo} \
+    -Ddefault-terminfo=%{default_terminfo}
 %meson_build
 
 %install
 %meson_install
-# Keep the upstream terminfo files in a separate package, regardless of tic's
-# character or hexadecimal directory naming convention.
-find %{buildroot}%{_datadir}/terminfo -type f -o -type l | sed 's|^%{buildroot}||' > terminfo.files
-test -s terminfo.files
-# Enumerate the actual upstream-installed files rather than claiming shared
-# parent directories such as /usr/share/applications or /usr/bin.
-find %{buildroot} \( -type f -o -type l \) ! -path '%{buildroot}%{_datadir}/terminfo/*' | sort | while IFS= read -r f; do
-    path="${f#%{buildroot}}"
-    case "$path" in
-        %{_sysconfdir}/xdg/foot/*) echo "%%config(noreplace) $path" ;;
-        %{_mandir}/*) echo "$path*" ;;
-        *) echo "$path" ;;
-    esac
-done > foot.files
-test -s foot.files
+# Will be installed to correct location with RPM macros.
+rm %{buildroot}%{_docdir}/foot/LICENSE
 
-%files -f foot.files
-%dir %{_sysconfdir}/xdg/foot
-%dir %{_datadir}/foot
+%check
+%meson_test
+desktop-file-validate \
+    %{buildroot}/%{_datadir}/applications/foot*.desktop
+
+%post
+%systemd_user_post foot-server.{service,socket}
+
+%preun
+%systemd_user_preun foot-server.{service,socket}
+
+%files
 %license LICENSE
+%dir %{_sysconfdir}/xdg/foot
+%config(noreplace) %{_sysconfdir}/xdg/foot/foot.ini
+%{_bindir}/foot
+%{_bindir}/footclient
+%{_datadir}/foot/
+%{_datadir}/applications/foot*.desktop
+%{_datadir}/icons/hicolor/48x48/apps/foot.png
+%{_datadir}/icons/hicolor/scalable/apps/foot.svg
+%{bash_completions_dir}/foot*
+%{fish_completions_dir}/foot*
+%{zsh_completions_dir}/_foot*
+%dir %{_docdir}/foot
+%doc %{_docdir}/foot/CHANGELOG.md
+%doc %{_docdir}/foot/README.md
+%{_mandir}/man1/foot.1*
+%{_mandir}/man1/footclient.1*
+%{_mandir}/man5/foot.ini.5*
+%{_mandir}/man7/foot-ctlseqs.7*
+%{_userunitdir}/foot-server.service
+%{_userunitdir}/foot-server.socket
 
-%files terminfo -f terminfo.files
+%files terminfo
+%license LICENSE
+%dir %{_datadir}/terminfo/f
+%{_datadir}/terminfo/f/%{foot_terminfo}
+%{_datadir}/terminfo/f/%{foot_terminfo}-direct
