@@ -1,7 +1,7 @@
 %{!?upstream_version:%global upstream_version 1.28.0}
 Name:           foot
 Version:        %{upstream_version}
-Release:        99%{?dist}
+Release:        100%{?dist}
 Summary:        Fast, lightweight Wayland terminal emulator
 License:        MIT AND CC-BY-SA-4.0
 URL:            https://codeberg.org/dnkl/foot
@@ -23,9 +23,11 @@ BuildRequires:  pkgconfig(wayland-protocols)
 BuildRequires:  pkgconfig(xkbcommon)
 BuildRequires:  pkgconfig(libutf8proc)
 BuildRequires:  ncurses-devel
+BuildRequires:  /usr/bin/tic
 BuildRequires:  scdoc
 BuildRequires:  systemd-devel
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  pkgconfig(systemd)
 BuildRequires:  bash-completion
 BuildRequires:  libutempter-devel
 BuildRequires:  python3
