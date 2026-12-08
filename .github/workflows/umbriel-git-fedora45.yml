@@ -82,14 +82,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install RPM build requirements
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-          PORTAL_VERSION: ${{ needs.check.outputs.portal_version }}
         run: |
           set -euo pipefail
           dnf -y install rpm-build rpmdevtools redhat-rpm-config git tar gzip findutils
-          dnf -y builddep --define "upstream_version $VERSION" specs/umbriel.spec
-          dnf -y builddep --define "upstream_version $PORTAL_VERSION" specs/xdg-desktop-portal-umbriel.spec
+          dnf -y builddep specs/umbriel.spec specs/xdg-desktop-portal-umbriel.spec
       - name: Archive pinned release commits
         env:
           VERSION: ${{ needs.check.outputs.version }}
