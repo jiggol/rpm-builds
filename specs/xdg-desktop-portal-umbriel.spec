@@ -2,7 +2,7 @@
 
 Name:           xdg-desktop-portal-umbriel
 Version:        %{upstream_version}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        XDG Desktop Portal backend for Umbriel
 License:        MIT
 URL:            https://github.com/noctalia-dev/xdg-desktop-portal-umbriel
@@ -40,7 +40,7 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       xdg-desktop-portal
 Obsoletes:      xdg-desktop-portal-umbriel-nightly < %{version}
-Obsoletes:      xdg-desktop-portal-umbriel-git < %{version}
+Conflicts:      xdg-desktop-portal-umbriel-git
 
 %description
 An unofficial stable release of Umbriel's XDG Desktop Portal backend,
