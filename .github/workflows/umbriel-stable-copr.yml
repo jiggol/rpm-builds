@@ -40,7 +40,7 @@ jobs:
     env:
       PACKAGE: ${{ matrix.package }}
       COPR_PROJECT: jiggol/favorites
-      COPR_CHROOT: fedora-45-x86_64
+      COPR_CHROOTS: fedora-44-x86_64 fedora-45-x86_64 fedora-rawhide-x86_64
     steps:
       - uses: actions/checkout@v4
       - name: Install SRPM and COPR tools
@@ -81,36 +81,46 @@ jobs:
 
           owner, project = os.environ["COPR_PROJECT"].split("/", 1)
           package = os.environ["PACKAGE"]
-          target = os.environ["COPR_CHROOT"]
+          targets = os.environ["COPR_CHROOTS"].split()
           nvr = os.environ["NVR"]
           force = os.environ["REBUILD"].lower() == "true"
-          skip = False
-          offset = 0
-          while not skip:
-              query = urllib.parse.urlencode(dict(ownername=owner, projectname=project,
-                  packagename=package, limit=100, offset=offset))
-              url = "https://copr.fedorainfracloud.org/api_3/build/list?" + query
+          remaining = set(targets)
+          active = {"pending", "starting", "running", "importing", "waiting", "forked"}
+
+          def api(endpoint, **params):
+              url = "https://copr.fedorainfracloud.org/api_3/" + endpoint + "?" + urllib.parse.urlencode(params)
               with urllib.request.urlopen(url, timeout=30) as response:
-                  data = json.load(response)
-              items = data["items"]
+                  return json.load(response)
+
+          offset = 0
+          while remaining:
+              items = api("build/list", ownername=owner, projectname=project,
+                          packagename=package, limit=100, offset=offset)["items"]
               for build in items:
-                  if target not in build.get("chroots", []):
-                      continue
                   source = build.get("source_package") or {}
                   if source.get("version") != nvr:
                       continue
-                  state = build["state"]
-                  if state in ("pending", "starting", "running", "importing", "waiting", "forked"):
-                      print(f"Build {build['id']} is already {state}")
-                      skip = True
-                  elif state == "succeeded" and not force:
-                      print(f"Build {build['id']} already succeeded for {nvr}")
-                      skip = True
+                  chroots = build.get("chroots", [])
+                  for target in remaining.intersection(chroots):
+                      # For multi-chroot builds, inspect each target independently.
+                      if isinstance(chroots, dict):
+                          state = chroots[target]
+                      elif len(chroots) == 1:
+                          state = build["state"]
+                      else:
+                          state = api("build-chroot", build_id=build["id"],
+                                      chrootname=target)["state"]
+                      if state in active or (state == "succeeded" and not force):
+                          print(f"Build {build['id']}: {target} already {state}")
+                          remaining.remove(target)
               if len(items) < 100:
                   break
               offset += len(items)
+          missing = " ".join(target for target in targets if target in remaining)
+          print(f"Targets to build: {missing or 'none'}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              print(f"skip={str(skip).lower()}", file=output)
+              print(f"skip={str(not missing).lower()}", file=output)
+              print(f"chroots={missing}", file=output)
           PY
       - name: Create source RPM
         if: steps.existing.outputs.skip != 'true'
@@ -132,6 +142,7 @@ jobs:
         if: steps.existing.outputs.skip != 'true'
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          BUILD_CHROOTS: ${{ steps.existing.outputs.chroots }}
           NVR: ${{ steps.source.outputs.nvr }}
         run: |
           set -euo pipefail
@@ -141,5 +152,9 @@ jobs:
           trap 'rm -f "$config"' EXIT
           printf '%s\n' "$COPR_CONFIG" > "$config"
           unset COPR_CONFIG
-          copr-cli --config "$config" build --chroot "$COPR_CHROOT" "$COPR_PROJECT" \
+          read -r -a targets <<< "$BUILD_CHROOTS"
+          (( ${#targets[@]} > 0 ))
+          args=()
+          for target in "${targets[@]}"; do args+=(--chroot "$target"); done
+          copr-cli --config "$config" build "${args[@]}" "$COPR_PROJECT" \
             "$GITHUB_WORKSPACE/rpmbuild/SRPMS/$PACKAGE-$NVR.src.rpm"
