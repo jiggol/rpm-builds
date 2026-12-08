@@ -36,7 +36,7 @@ def resolve(name):
         assert asset["name"].startswith(name + "-" + tag[1:] + "-")
         url = asset["browser_download_url"]
         assert url == f"https://github.com/45Drives/{name}/releases/download/{tag}/{asset['name']}"
-        nvr = asset["name"][len(name)+1:-len(".el9.src.rpm")]
+        nvr = asset["name"][len(name)+1:-len(".el9.src.rpm")] + ".1"
         return dict(package=name, version=tag[1:], nvr=nvr, url=url)
     url = ("https://codeberg.org/dnkl/" if base == "foot" else
            "https://github.com/noctalia-dev/") + base + ".git"
