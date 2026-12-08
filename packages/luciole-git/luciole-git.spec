@@ -51,8 +51,6 @@ BuildRequires:  pkgconfig(libcurl) >= 7.85
 BuildRequires:  stb_image_resize2-devel
 
 Requires:       gvfs
-Recommends:     gvfs-sftp
-Recommends:     gvfs-dav
 Recommends:     udisks2
 Requires:       shared-mime-info
 Requires:       gsettings-desktop-schemas
@@ -96,9 +94,6 @@ rm %{buildroot}%{_defaultlicensedir}/luciole/LICENSE
 %{buildroot}%{_bindir}/luciole --version
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{appid}*.desktop
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{appid}.metainfo.xml
-%{_datadir}/bash-completion/completions/luciole
-%{_datadir}/zsh/site-functions/_luciole
-%{_datadir}/fish/vendor_completions.d/luciole.fish
 
 %files
 %license LICENSE
@@ -118,4 +113,6 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{appid}.metai
 %{_datadir}/applications/%{appid}-chooser.desktop
 %{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
 %{_metainfodir}/%{appid}.metainfo.xml
-
+%{_datadir}/bash-completion/completions/luciole
+%{_datadir}/zsh/site-functions/_luciole
+%{_datadir}/fish/vendor_completions.d/luciole.fish
