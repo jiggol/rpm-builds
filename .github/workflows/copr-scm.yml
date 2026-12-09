@@ -2,7 +2,7 @@ name: COPR SCM builds
 
 on:
   push:
-    branches: [main, copr-scm-pilot]
+    branches: [main]
     paths:
       - '.copr/**'
       - 'packages/**'
