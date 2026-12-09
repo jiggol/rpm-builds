@@ -1,0 +1,142 @@
+name: Remove legacy releases and branches (one-time)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cleanup-legacy-refs.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: github.repository == 'jiggol/rpm-builds' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and remove inventoried legacy releases, tags and branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          cat > "$RUNNER_TEMP/expected-refs" <<'EOF'
+          10bb1f4175d928771c849231710dfa9dea5ced17 refs/tags/umbriel-nightly-38c8b75e7766-portal-e24762d9c75e
+          221f4a069fb83bab09a5b6d5523010955f8f3ab2 refs/tags/umbriel-git-38c8b75e7766
+          25f2432ac27b51796e4d21ab3363fc5a112083d3 refs/heads/copr-scm-pilot
+          358c4568c969a01f0191fdc401122444d1549d7a refs/heads/noctalia-cockpit-copr
+          449982631d1551a97827a381f9612cd591b9a92a refs/tags/umbriel-nightly-3c6c3e215eef-portal-32b8ee4ff067
+          449982631d1551a97827a381f9612cd591b9a92a refs/tags/umbriel-nightly-56b6760421af-portal-62030bb90784
+          449982631d1551a97827a381f9612cd591b9a92a refs/tags/umbriel-nightly-bc10febde287-portal-62030bb90784
+          449982631d1551a97827a381f9612cd591b9a92a refs/tags/umbriel-nightly-c634d946b50e-portal-e81fb92f6d7b
+          5f329fc31f53476a8af3648f0a7115aeb4136728 refs/heads/umbriel-git-copr
+          622cb14c8465f9de6e43af830814e824602a585b refs/heads/foot-fedora-spec
+          680e4fd087ea8927423f7af701d533642c7111f7 refs/tags/umbriel-nightly-20b5fcea7912-portal-12a0bdca2d3b-fedora45
+          680e4fd087ea8927423f7af701d533642c7111f7 refs/tags/umbriel-nightly-2c64bbafe52d-portal-da68a4376cd6-fedora45
+          680e4fd087ea8927423f7af701d533642c7111f7 refs/tags/umbriel-nightly-3fc119cf31bc-portal-f3803323d16f-fedora45
+          680e4fd087ea8927423f7af701d533642c7111f7 refs/tags/umbriel-nightly-723cb552d967-portal-ecc0c35d5aac-fedora45
+          680e4fd087ea8927423f7af701d533642c7111f7 refs/tags/umbriel-nightly-8cdbefca3f41-portal-fe83fe9b80c7-fedora45
+          680e4fd087ea8927423f7af701d533642c7111f7 refs/tags/umbriel-nightly-b111b9e3ff63-portal-f3803323d16f-fedora45
+          680e4fd087ea8927423f7af701d533642c7111f7 refs/tags/umbriel-nightly-d4a03a2bd685-portal-12a0bdca2d3b-fedora45
+          680e4fd087ea8927423f7af701d533642c7111f7 refs/tags/umbriel-nightly-ec129eb511d1-portal-f3803323d16f-fedora45
+          6c646af8d298d55508e22c7c264789923e0ad641 refs/heads/umbriel-fedora-matrix
+          75dad208c5e05dbd069166f7dcc82d3c84911ed1 refs/heads/foot-fix-tic
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/cockpit-file-sharing-v4.6.4
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/noctalia-v5.4.1-fedora44
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/noctalia-v5.5.0-fedora44
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-0c1f125536f1-portal-56951426eb99
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-11c3a822d7fa-portal-79f087598d59
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-1bbbf155d25b-portal-116e9485b395
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-2572005a9fe5-portal-56951426eb99
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-2952bbcbbb46-portal-17739df89253
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-33a782dc750e-portal-56951426eb99
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-422784526984-portal-17739df89253
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-79300119a766-portal-79f087598d59
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-856291f5ce90-portal-bdf6c31f65aa
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-88ba829c6152-portal-56951426eb99
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-8e13926aeb74-portal-56951426eb99
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-94ab5961dce3-portal-56951426eb99
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-aa3b6b3e7b33-portal-79f087598d59
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-b6c4b7ddfb03-portal-79f087598d59
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-d01481035b09-portal-56951426eb99
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-d3c85928dc05-portal-56951426eb99
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-e0da106317b1-portal-79f087598d59
+          8c42b4d5266ae42c9b97b8e4a7d3a0c004bcdd4c refs/tags/umbriel-nightly-f5dd36b0d4cf-portal-56951426eb99
+          9f74e7da99ef2a303652d64165fd42e5898e7fd7 refs/tags/noctalia-v5.7.0-fedora45
+          9f74e7da99ef2a303652d64165fd42e5898e7fd7 refs/tags/umbriel-nightly-a69b8024d493-portal-62bb04560bd8-fedora45
+          cc88f532bb3aef601b3980e79f4ffd463fe07d8f refs/tags/v4.6.3
+          cd5f4c6717afbfd5a82c8df8c9bbcf024419d362 refs/tags/noctalia-v5.6.0-fedora45
+          cd5f4c6717afbfd5a82c8df8c9bbcf024419d362 refs/tags/umbriel-nightly-1b2f89fa3791-portal-cb5829efccfc-fedora45
+          cd5f4c6717afbfd5a82c8df8c9bbcf024419d362 refs/tags/umbriel-nightly-a909081a934a-portal-cb5829efccfc-fedora45
+          cd5f4c6717afbfd5a82c8df8c9bbcf024419d362 refs/tags/umbriel-nightly-ce2d8eed0f8b-portal-426d3d433d5a-fedora45
+          cd5f4c6717afbfd5a82c8df8c9bbcf024419d362 refs/tags/umbriel-nightly-f81b1ea45097-portal-426d3d433d5a-fedora45
+          ce48d8a371328da2a81e5a910434f2b1e8ee11d4 refs/heads/umbriel-stable-build
+          ce48d8a371328da2a81e5a910434f2b1e8ee11d4 refs/tags/umbriel-1.0.0-portal-1.0.0-fedora45
+          f4b33feeda7ab6452d11bb32fcb5c9b761baea22 refs/tags/umbriel-nightly-14a4a50e66e0-portal-17739df89253
+          f9ba56207cb436ccc43b72d2ba586441a2dd68a0 refs/tags/noctalia-v5.6.0-fedora44
+          EOF
+          cat > "$RUNNER_TEMP/expected-releases" <<'EOF'
+          418292468
+          428034297
+          429672733
+          429724202
+          429854337
+          430518863
+          431393069
+          432582243
+          432596895
+          433829263
+          435115668
+          436417736
+          437506623
+          438181679
+          439085912
+          440286327
+          441599996
+          442873572
+          443037670
+          444147979
+          445224985
+          446009218
+          446981563
+          448595018
+          449971560
+          451292369
+          452650588
+          453652289
+          454228828
+          454406958
+          454428523
+          455475863
+          458154755
+          459432524
+          462088087
+          462336814
+          463476940
+          465497491
+          467196767
+          468707806
+          470310573
+          471172111
+          473087567
+          474043423
+          474177308
+          EOF
+          git ls-remote --heads --tags --refs origin | awk '$2 != "refs/heads/main" {print $1 " " $2}' | sort > "$RUNNER_TEMP/actual-refs"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].id' | sort > "$RUNNER_TEMP/actual-releases"
+          diff -u "$RUNNER_TEMP/expected-refs" "$RUNNER_TEMP/actual-refs"
+          diff -u "$RUNNER_TEMP/expected-releases" "$RUNNER_TEMP/actual-releases"
+          while read -r id; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            echo "Removed release $id"
+          done < "$RUNNER_TEMP/expected-releases"
+          while read -r sha ref; do
+            git push --force-with-lease="$ref:$sha" origin ":$ref"
+          done < "$RUNNER_TEMP/expected-refs"
+          echo '=== REMAINING RELEASES ==='
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].id' > "$RUNNER_TEMP/remaining-releases"
+          cat "$RUNNER_TEMP/remaining-releases"
+          test ! -s "$RUNNER_TEMP/remaining-releases"
+          echo '=== REMAINING REFS ==='
+          git ls-remote --heads --tags --refs origin | tee "$RUNNER_TEMP/remaining-refs"
+          test "$(wc -l < "$RUNNER_TEMP/remaining-refs")" -eq 1
+          grep -q 'refs/heads/main$' "$RUNNER_TEMP/remaining-refs"
+          echo 'Legacy cleanup verified: zero releases, zero tags, only main.'
