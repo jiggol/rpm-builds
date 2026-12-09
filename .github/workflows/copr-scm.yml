@@ -42,6 +42,8 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel
       - name: Resolve exact upstream revisions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/resolve-sources.py
       - name: Publish pinned source metadata
         shell: bash

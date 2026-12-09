@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Resolve upstream sources and lock them to a packaging commit."""
-import datetime, json, pathlib, re, subprocess, tempfile, urllib.request
+import datetime, json, os, pathlib, re, subprocess, tempfile, urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PACKAGES = ["foot", "foot-git", "umbriel", "umbriel-git",
             "xdg-desktop-portal-umbriel", "xdg-desktop-portal-umbriel-git",
@@ -25,9 +25,13 @@ def query_spec(spec, version, snapshot):
 def resolve(name):
     base = name.removesuffix("-git")
     if name == "cockpit-file-sharing":
+        headers = {"User-Agent": "jiggol-rpm-builds", "Accept": "application/vnd.github+json"}
+        token = os.getenv("GITHUB_TOKEN")
+        if token:
+            headers["Authorization"] = "Bearer " + token
         request = urllib.request.Request(
             "https://api.github.com/repos/45Drives/cockpit-file-sharing/releases/latest",
-            headers={"User-Agent": "jiggol-rpm-builds"})
+            headers=headers)
         with urllib.request.urlopen(request, timeout=60) as response:
             release = json.load(response)
         tag = release["tag_name"]
