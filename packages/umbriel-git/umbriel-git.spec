@@ -3,7 +3,7 @@
 
 Name:           umbriel-git
 Version:        %{upstream_version}
-Release:        0.%{snapshot}.1%{?dist}
+Release:        0.%{snapshot}.2%{?dist}
 Summary:        Git development snapshot of umbriel
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel
@@ -31,7 +31,6 @@ BuildRequires:  pkgconfig(pangocairo)
 BuildRequires:  pkgconfig(libdrm) >= 2.4.129
 BuildRequires:  pkgconfig(libdisplay-info) >= 0.3
 BuildRequires:  pkgconfig(libudev)
-BuildRequires:  pkgconfig(libsystemd) >= 243
 BuildRequires:  pkgconfig(xcb)
 BuildRequires:  pkgconfig(xcb-icccm)
 BuildRequires:  pkgconfig(xcb-ewmh)
@@ -46,6 +45,8 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       xorg-x11-server-Xwayland
 Recommends:     systemd >= 254
+# Upstream loads libsystemd dynamically for the optional localed keymap.
+Recommends:     systemd-libs >= 243
 Recommends:     dejavu-sans-fonts
 Requires:       xdg-desktop-portal-umbriel-git
 Provides:       umbriel = %{version}-%{release}
@@ -61,7 +62,7 @@ Umbriel portal backend is a separate RPM.
 %autosetup -n umbriel-%{version}
 
 %build
-%meson --buildtype=release -Dtests=disabled -Dharness=disabled -Dlocaled=enabled
+%meson --buildtype=release -Dtests=disabled -Dharness=disabled
 %meson_build
 
 %install
