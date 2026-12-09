@@ -1,0 +1,25 @@
+name: Migration inventory (temporary)
+on:
+  push:
+    branches: [copr-scm-pilot]
+    paths: ['.github/workflows/cleanup-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: List migration targets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '=== TRACKED FILES ==='
+          git ls-tree -r HEAD
+          echo '=== RELEASES ==='
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.id,.tag_name,.name] | @tsv'
+          echo '=== TAGS ==='
+          git ls-remote --tags --refs origin
+          echo '=== BRANCHES ==='
+          git ls-remote --heads origin
