@@ -7,6 +7,7 @@ on:
       - '.copr/**'
       - 'packages/**'
       - 'scripts/**'
+      - 'tests/test_copr_pipeline.py'
       - '.github/workflows/copr-scm.yml'
   schedule:
     - cron: '17 3 * * *' # 12:17 KST
@@ -41,10 +42,12 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel
+      - name: Test package failure isolation
+        run: python3 -m unittest discover -s tests -p test_copr_pipeline.py
       - name: Resolve exact upstream revisions
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/resolve-sources.py
+        run: python3 scripts/resolve-sources.py .copr-resolution.json
       - name: Publish pinned source metadata
         shell: bash
         run: |
@@ -61,4 +64,4 @@ jobs:
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
           FORCE_REBUILD: ${{ inputs.rebuild || false }}
-        run: python3 scripts/submit-builds.py
+        run: python3 scripts/submit-builds.py .copr-resolution.json

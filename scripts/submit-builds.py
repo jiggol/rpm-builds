@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, pathlib, re, subprocess, tempfile, urllib.parse, urllib.request
+import json, os, pathlib, re, subprocess, sys, tempfile, urllib.parse, urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OWNER, PROJECT = "jiggol", "favorites"
 ACTIVE = {"pending", "starting", "running", "importing", "waiting", "forked"}
@@ -39,7 +39,12 @@ def missing_targets(name, lock, targets, force):
             break
         offset += len(items)
     return [target for target in targets if target in remaining]
-def main():
+def main(report_path):
+    report = json.loads(report_path.read_text())
+    resolved = report["resolved"]
+    resolution_errors = report["failed"]
+    if not resolved:
+        raise SystemExit("No packages resolved: " + ", ".join(resolution_errors))
     ref = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     force = os.getenv("FORCE_REBUILD", "false").lower() == "true"
     errors = []
@@ -47,12 +52,14 @@ def main():
         config = pathlib.Path(d) / "copr"
         config.write_text(os.environ.pop("COPR_CONFIG"))
         config.chmod(0o600)
-        for p in sorted((ROOT / "packages").glob("*/source.lock.json")):
-            lock = json.loads(p.read_text())
-            name = lock["package"]
-            targets = (["alma+epel-10-x86_64_v2"] if name == "cockpit-file-sharing"
-                       else ["fedora-44-x86_64", "fedora-45-x86_64", "fedora-rawhide-x86_64"])
+        for name in sorted(resolved):
             try:
+                p = ROOT / "packages" / name / "source.lock.json"
+                lock = json.loads(p.read_text())
+                if lock["package"] != name:
+                    raise ValueError("Package name mismatch in lock")
+                targets = (["alma+epel-10-x86_64_v2"] if name == "cockpit-file-sharing"
+                           else ["fedora-44-x86_64", "fedora-45-x86_64", "fedora-rawhide-x86_64"])
                 selected = missing_targets(name, lock, targets, force)
                 if not selected:
                     print(name, lock["nvr"], "already built or queued", flush=True)
@@ -70,7 +77,12 @@ def main():
             except Exception as exc:
                 print("ERROR:", name, str(exc), flush=True)
                 errors.append(name)
+    failures = []
+    if resolution_errors:
+        failures.append("Resolution failed: " + ", ".join(resolution_errors))
     if errors:
-        raise SystemExit("Submission failed: " + ", ".join(errors))
+        failures.append("Submission failed: " + ", ".join(errors))
+    if failures:
+        raise SystemExit("; ".join(failures))
 if __name__ == "__main__":
-    main()
+    main(pathlib.Path(sys.argv[1]))

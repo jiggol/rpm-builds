@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Resolve upstream sources and lock them to a packaging commit."""
-import datetime, json, os, pathlib, re, subprocess, tempfile, urllib.request
+import datetime, json, os, pathlib, re, subprocess, sys, tempfile, urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PACKAGES = ["foot", "foot-git", "umbriel", "umbriel-git",
             "xdg-desktop-portal-umbriel", "xdg-desktop-portal-umbriel-git",
@@ -76,9 +76,21 @@ def resolve(name):
     nvr = query_spec(ROOT / "packages" / name / (name + ".spec"), version, snapshot)
     return dict(package=name, version=version, revision=sha, snapshot=snapshot,
                 nvr=nvr, url=url)
-if __name__ == "__main__":
+def main(report_path):
+    resolved, failed = [], []
     for name in PACKAGES:
-        lock = resolve(name)
-        path = ROOT / "packages" / name / "source.lock.json"
-        path.write_text(json.dumps(lock, sort_keys=True, indent=2) + "\n")
-        print(name, lock["nvr"], lock.get("revision", lock["url"]), flush=True)
+        try:
+            lock = resolve(name)
+            path = ROOT / "packages" / name / "source.lock.json"
+            path.write_text(json.dumps(lock, sort_keys=True, indent=2) + "\n")
+            resolved.append(name)
+            print(name, lock["nvr"], lock.get("revision", lock["url"]), flush=True)
+        except Exception as exc:
+            failed.append(name)
+            print("Resolution failed:", name, str(exc), flush=True)
+    # Only this run's successful resolutions may be submitted. Keep old locks
+    # for failed packages in Git, but never build from them in this run.
+    report_path.write_text(json.dumps({"resolved": resolved, "failed": failed}) + "\n")
+    print(f"Resolved {len(resolved)}/{len(PACKAGES)} packages", flush=True)
+if __name__ == "__main__":
+    main(pathlib.Path(sys.argv[1]))
