@@ -1,8 +1,8 @@
 {
-  "nvr": "1.1.0-0.git20261208205504.ff27a2d0248b.2",
+  "nvr": "1.1.0-0.git20261209105021.00c8b5e6513a.2",
   "package": "luciole-git",
-  "revision": "ff27a2d0248b1b474791384b8a2d045b66bad8ac",
-  "snapshot": "git20261208205504.ff27a2d0248b",
+  "revision": "00c8b5e6513a98dd3d3d2f5d8d324b08e0aeba1f",
+  "snapshot": "git20261209105021.00c8b5e6513a",
   "url": "https://github.com/noctalia-dev/luciole.git",
   "version": "1.1.0"
 }
