@@ -1,8 +1,8 @@
 {
-  "nvr": "5.7.0-0.git20261208210023.6465dad5b0ea.1",
+  "nvr": "5.7.0-0.git20261209145039.78341335af25.1",
   "package": "noctalia-git",
-  "revision": "6465dad5b0eaf93e0c3f7150446a0994469ecdb8",
-  "snapshot": "git20261208210023.6465dad5b0ea",
+  "revision": "78341335af25431d6c3b7dc587c81d00599d889d",
+  "snapshot": "git20261209145039.78341335af25",
   "url": "https://github.com/noctalia-dev/noctalia.git",
   "version": "5.7.0"
 }
