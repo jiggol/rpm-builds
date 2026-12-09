@@ -11,9 +11,9 @@ Unofficial RPM packaging for [jiggol/favorites on Fedora COPR](https://copr.fedo
 | [Umbriel portal](https://github.com/noctalia-dev/xdg-desktop-portal-umbriel) | `xdg-desktop-portal-umbriel` | `xdg-desktop-portal-umbriel-git` | Fedora |
 | [Noctalia](https://github.com/noctalia-dev/noctalia) | `noctalia` | `noctalia-git` | Fedora |
 | [Luciole](https://github.com/noctalia-dev/luciole) | `luciole` | `luciole-git` | Fedora |
-| [Cockpit File Sharing](https://github.com/45Drives/cockpit-file-sharing) | `cockpit-file-sharing` | — | AlmaLinux + EPEL 10 |
+| [Cockpit File Sharing](https://github.com/45Drives/cockpit-file-sharing) | `cockpit-file-sharing` | — | EPEL 10 |
 
-Current targets: Fedora 44, Fedora 45 and Rawhide (x86_64); AlmaLinux + EPEL 10 (x86_64_v2) for Cockpit File Sharing only.
+Current targets: Fedora 44, Fedora 45 and Rawhide (x86_64); EPEL 10 (x86_64) for Cockpit File Sharing only.
 
 ## Installation
 

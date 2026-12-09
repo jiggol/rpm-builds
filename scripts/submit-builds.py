@@ -58,7 +58,7 @@ def main(report_path):
                 lock = json.loads(p.read_text())
                 if lock["package"] != name:
                     raise ValueError("Package name mismatch in lock")
-                targets = (["alma+epel-10-x86_64_v2"] if name == "cockpit-file-sharing"
+                targets = (["epel-10-x86_64"] if name == "cockpit-file-sharing"
                            else ["fedora-44-x86_64", "fedora-45-x86_64", "fedora-rawhide-x86_64"])
                 selected = missing_targets(name, lock, targets, force)
                 if not selected:

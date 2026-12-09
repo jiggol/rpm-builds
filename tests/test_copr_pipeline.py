@@ -72,3 +72,16 @@ class FailureIsolation(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "No packages resolved"):
                 submit.main(self.report)
         run.assert_not_called()
+
+    def test_cockpit_uses_epel_10_only(self):
+        self.report.write_text(json.dumps({"resolved": ["cockpit-file-sharing"], "failed": []}))
+        with patch.object(submit, "ROOT", self.root), \
+             patch.dict(os.environ, {"COPR_CONFIG": "test", "FORCE_REBUILD": "false"}), \
+             patch.object(submit.subprocess, "check_output", return_value="a" * 40), \
+             patch.object(submit, "missing_targets", return_value=["epel-10-x86_64"]) as missing, \
+             patch.object(submit.subprocess, "run") as run:
+            submit.main(self.report)
+        self.assertEqual(missing.call_args.args[2], ["epel-10-x86_64"])
+        args = run.call_args.args[0]
+        self.assertEqual(args[args.index("--chroot") + 1], "epel-10-x86_64")
+        self.assertEqual(args.count("--chroot"), 1)
