@@ -6,7 +6,7 @@
 %{!?snapshot:%global snapshot git0.unknown}
 Name:       luciole-git
 Version:    %{upstream_version}
-Release:    0.%{snapshot}.1%{?dist}
+Release:    0.%{snapshot}.2%{?dist}
 Summary:    A native file manager with list, grid, and Miller column support for Wayland
 
 License:    MIT

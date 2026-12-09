@@ -5,7 +5,7 @@
 
 Name:       luciole
 Version:    %{upstream_version}
-Release:    4%{?dist}
+Release:    5%{?dist}
 Summary:    A native file manager with list, grid, and Miller column support for Wayland
 
 License:    MIT
