@@ -1,8 +1,10 @@
 """Adapt the upstream Cockpit File Sharing RPM spec for EL10."""
 
-import pathlib
+import json
+import os
 import re
-import sys
+import subprocess
+import urllib.request
 
 
 BUILD_DEPENDENCIES = (
@@ -55,14 +57,8 @@ def adapt_spec(spec):
         count=1,
     )
 
-
-
-import json
-import os
-import subprocess
-import urllib.request
-
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+
 
 def resolve(name, cfg):
     headers = {
@@ -95,6 +91,7 @@ def resolve(name, cfg):
     nvr = filename.removeprefix(name + "-").removesuffix(suffix) + ".1"
 
     return dict(package=name, version=version, nvr=nvr, url=url)
+
 
 def prepare(name, cfg, lock, topdir, output):
     version, url = lock["version"], lock["url"]

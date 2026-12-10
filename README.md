@@ -90,7 +90,8 @@ in the JSON manifest and a package-local `hooks.py` implementing
 `resolve(name, cfg)` (returns the source lock dictionary) and
 `prepare(name, cfg, lock, topdir, output)` (prepares sources and the SPEC).
 See Cockpit File Sharing for an example. Hooks are trusted repository code.
-Additional packaging files belong in the package directory.
+Additional packaging files belong in the package directory. Package-specific
+regression tests can be placed in `test_*.py` in the same directory.
 
 Delete the entire package directory to stop future submissions; this does not
 delete existing COPR builds or RPMs. Update the README package table as needed.
