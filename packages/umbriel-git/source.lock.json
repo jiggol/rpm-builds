@@ -1,8 +1,8 @@
 {
-  "nvr": "1.0.0-0.git20261210013238.971d64d43da2.2",
+  "nvr": "1.0.0-0.git20261210170133.3952b45b9a95.2",
   "package": "umbriel-git",
-  "revision": "971d64d43da2b770fd05f9f43dd665aba8a5baed",
-  "snapshot": "git20261210013238.971d64d43da2",
+  "revision": "3952b45b9a959150d2932bc098b3e98f3e800e2f",
+  "snapshot": "git20261210170133.3952b45b9a95",
   "url": "https://github.com/noctalia-dev/umbriel.git",
   "version": "1.0.0"
 }
