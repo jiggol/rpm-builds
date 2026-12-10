@@ -1,0 +1,25 @@
+name: Packaging validation
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'packages/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - '.copr/**'
+      - '.github/workflows/test-packaging.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run packaging regression tests
+        run: python3 -m unittest discover -s tests -p test_copr_pipeline.py
+      - name: Check shell entry point
+        run: bash -n scripts/prepare-srpm.sh

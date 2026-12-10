@@ -1,0 +1,11 @@
+{
+  "upstream": "https://codeberg.org/dnkl/foot.git",
+  "tag_prefix": "",
+  "extra_sources": [
+    "org.codeberg.dnkl.foot.metainfo.xml",
+    "gpgkey-5BBD4992C116573F.asc"
+  ],
+  "source_type": "archive",
+  "archive_url": "https://codeberg.org/dnkl/foot/releases/download/{version}/foot-{version}.tar.gz",
+  "signature": true
+}

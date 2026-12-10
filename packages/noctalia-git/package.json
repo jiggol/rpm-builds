@@ -1,0 +1,5 @@
+{
+  "upstream": "https://github.com/noctalia-dev/noctalia.git",
+  "tracking": "snapshot",
+  "branch": "main"
+}

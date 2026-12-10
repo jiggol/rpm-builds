@@ -1,0 +1,10 @@
+{
+  "upstream": "https://codeberg.org/dnkl/foot.git",
+  "tracking": "snapshot",
+  "version_file": "meson.build",
+  "version_pattern": "\\bversion\\s*:\\s*'(\\d+\\.\\d+\\.\\d+)'",
+  "tag_prefix": "",
+  "extra_sources": [
+    "org.codeberg.dnkl.foot.metainfo.xml"
+  ]
+}

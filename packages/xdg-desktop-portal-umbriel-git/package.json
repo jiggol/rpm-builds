@@ -1,0 +1,5 @@
+{
+  "upstream": "https://github.com/noctalia-dev/xdg-desktop-portal-umbriel.git",
+  "tracking": "snapshot",
+  "branch": "main"
+}

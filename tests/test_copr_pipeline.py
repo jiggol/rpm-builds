@@ -4,12 +4,16 @@ import importlib.util
 import json
 import os
 import tempfile
+import sys
+import shutil
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import package_config
 
 
 def load(name):
@@ -21,7 +25,7 @@ def load(name):
 
 resolve = load("resolve-sources")
 submit = load("submit-builds")
-adapt = load("adapt-cockpit-spec")
+prepare = load("prepare-srpm")
 
 
 class FailureIsolation(unittest.TestCase):
@@ -36,19 +40,28 @@ class FailureIsolation(unittest.TestCase):
         for name in self.names:
             path = self.root / "packages" / name
             path.mkdir(parents=True)
-            (path / "source.lock.json").write_text(
-                json.dumps({"package": name, "nvr": "old", "url": "old"})
-            )
+            (path / f"{name}.spec").touch()
+            cfg = {"upstream": f"https://example.org/{name}.git"}
+            if name == "cockpit-file-sharing":
+                cfg.update(targets=["epel-10-x86_64"], enable_net=True)
+            (path / "package.json").write_text(json.dumps(cfg))
+            (path / "source.lock.json").write_text(json.dumps(self.lock(name, "old")))
+
+    def lock(self, name, nvr):
+        cfg = package_config.load_package(name, self.root)
+        return {"package": name, "version": "1.2.3", "nvr": nvr,
+                "url": cfg.get("upstream", "https://example.org/upstream.src.rpm"),
+                "revision": "a" * 40, "snapshot": ""}
 
     def test_resolution_failure_skips_stale_lock_and_submits_others(self):
         def discovery(name):
             if name == "cockpit-file-sharing":
                 raise OSError("API unavailable")
-            return {"package": name, "nvr": "new", "url": "new"}
+            return self.lock(name, "new")
 
         with (
             patch.object(resolve, "ROOT", self.root),
-            patch.object(resolve, "PACKAGES", self.names),
+            patch.object(resolve, "discover_packages", return_value=self.names),
             patch.object(resolve, "resolve", side_effect=discovery),
         ):
             resolve.main(self.report)
@@ -183,19 +196,148 @@ class SpecPreparation(unittest.TestCase):
         )
 
         with patch.object(resolve, "run", return_value=refs):
-            version, sha, snapshot = resolve.resolve_release("umbriel", "unused")
+            version, sha, snapshot = resolve.resolve_release({"tag_prefix": "v"}, "unused")
 
         self.assertEqual((version, sha, snapshot), ("1.10.0", "c" * 40, ""))
 
-    def test_cockpit_spec_preserves_toolchain_and_release(self):
-        source = (
-            "Release: 1%{?dist}\n%description\nExample\n"
-            "%build\nOS_PACKAGE_RELEASE=el9 make\n%install\nmake install\n"
-        )
-        result = adapt.adapt_spec(source)
 
-        self.assertIn("Release: 1.1%{?dist}", result)
-        self.assertIn("OS_PACKAGE_RELEASE=el10", result)
-        self.assertIn("BuildRequires: make, git", result)
-        self.assertIn("corepack prepare yarn@4.6.0 --activate", result)
-        self.assertEqual(result.count(adapt.NODE_PATH), 2)
+
+class PackageDiscovery(unittest.TestCase):
+    def test_add_and_remove_without_script_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "packages" / "new-package"
+            directory.mkdir(parents=True)
+            (directory / "new-package.spec").write_text(
+                "%{!?upstream_version:%global upstream_version 0.0.0}\n"
+            )
+            self.assertEqual(package_config.discover_packages(root), [])
+            (directory / "package.json").write_text(json.dumps(
+                {"upstream": "https://example.org/new-package.git"}
+            ))
+            self.assertEqual(package_config.discover_packages(root), ["new-package"])
+            cfg = package_config.load_package("new-package", root)
+            self.assertEqual(cfg["targets"], package_config.FEDORA_TARGETS)
+            self.assertFalse(cfg["enable_net"])
+            lock = {"package": "new-package", "version": "1.2.3", "nvr": "1.2.3-1",
+                    "url": cfg["upstream"], "revision": "a" * 40, "snapshot": ""}
+            report = root / "report.json"
+            with (patch.object(resolve, "ROOT", root),
+                  patch.object(resolve, "resolve_release", return_value=("1.2.3", "a" * 40, "")),
+                  patch.object(resolve, "query_spec", return_value="1.2.3-1")):
+                resolve.main(report)
+            self.assertEqual(json.loads(report.read_text())["resolved"], ["new-package"])
+            self.assertEqual(json.loads((directory / "source.lock.json").read_text()), lock)
+            with (patch.object(submit, "ROOT", root),
+                  patch.object(submit, "missing_targets", return_value=["fedora-45-x86_64"]),
+                  patch.object(submit.subprocess, "run") as run):
+                submit.submit_package("new-package", root / "copr", "b" * 40, False)
+            self.assertIn("packages/new-package", run.call_args.args[0])
+            self.assertNotIn("--enable-net", run.call_args.args[0])
+            output = root / "new.spec"
+            prepare.prepare_spec(directory / "new-package.spec", output, cfg, lock)
+            self.assertEqual(output.read_text(), "%global upstream_version 1.2.3\n")
+            shutil.rmtree(directory)
+            with patch.object(resolve, "ROOT", root):
+                resolve.main(report)
+            self.assertEqual(json.loads(report.read_text()), {"resolved": [], "failed": []})
+            with patch.object(submit.subprocess, "run") as run:
+                submit.main(report)
+            run.assert_not_called()
+
+    def test_manifest_controls_custom_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "packages" / "other"
+            directory.mkdir(parents=True)
+            (directory / "other.spec").touch()
+            (directory / "package.json").write_text(json.dumps({
+                "upstream": "https://example.org/other.git",
+                "targets": ["epel-10-x86_64"], "enable_net": True
+            }))
+            (directory / "source.lock.json").write_text(json.dumps({
+                "package": "other", "version": "1.2.3", "nvr": "1.2.3-1",
+                "url": "https://example.org/other.git", "revision": "a" * 40, "snapshot": ""
+            }))
+            with (patch.object(submit, "ROOT", root),
+                  patch.object(submit, "missing_targets", return_value=["epel-10-x86_64"]) as missing,
+                  patch.object(submit.subprocess, "run") as run):
+                submit.submit_package("other", root / "copr", "b" * 40, False)
+            self.assertEqual(missing.call_args.args[2], ["epel-10-x86_64"])
+            self.assertIn("--enable-net", run.call_args.args[0])
+
+
+    def test_invalid_manifest_is_isolated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("broken", "valid"):
+                directory = root / "packages" / name
+                directory.mkdir(parents=True)
+                (directory / f"{name}.spec").touch()
+                (directory / "package.json").write_text(
+                    "{" if name == "broken" else '{"upstream": "https://example.org/valid.git"}'
+                )
+            report = root / "report.json"
+            with (patch.object(resolve, "ROOT", root),
+                  patch.object(resolve, "resolve_release", return_value=("1.2.3", "a" * 40, "")),
+                  patch.object(resolve, "query_spec", return_value="1.2.3-1")):
+                resolve.main(report)
+            self.assertEqual(json.loads(report.read_text()), {"resolved": ["valid"], "failed": ["broken"]})
+
+    def test_custom_package_hooks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "packages" / "special"
+            directory.mkdir(parents=True)
+            (directory / "special.spec").touch()
+            (directory / "package.json").write_text('{"source_type": "custom"}')
+            (directory / "hooks.py").write_text(
+                "def resolve(name, cfg):\n"
+                "    return dict(package=name, version='1.2.3', nvr='1.2.3-1', url='https://example.org/src.rpm')\n"
+                "def prepare(name, cfg, lock, topdir, output):\n"
+                "    output.write_text('custom spec')\n"
+            )
+            with patch.object(resolve, "ROOT", root):
+                lock = resolve.resolve("special")
+            cfg = package_config.load_package("special", root)
+            package_config.validate_lock("special", cfg, lock)
+            output = root / "output.spec"
+            package_config.load_hooks(directory).prepare("special", cfg, lock, root, output)
+            self.assertEqual(output.read_text(), "custom spec")
+
+    def test_git_archive_and_extra_sources(self):
+        import subprocess
+        import tarfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            upstream = root / "upstream-repo"
+            upstream.mkdir()
+            subprocess.run(["git", "init", "-q", str(upstream)], check=True)
+            (upstream / "hello").write_text("hello")
+            subprocess.run(["git", "-C", str(upstream), "add", "hello"], check=True)
+            subprocess.run(["git", "-C", str(upstream), "-c", "user.name=Test",
+                            "-c", "user.email=test@example.org", "commit", "-qm", "test"], check=True)
+            revision = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
+            package = root / "package"
+            package.mkdir()
+            (package / "extra.patch").write_text("patch")
+            topdir = root / "rpm"
+            (topdir / "SOURCES").mkdir(parents=True)
+            cfg = {"source_name": "example", "source_type": "git", "extra_sources": ["extra.patch"]}
+            lock = {"version": "1.2.3", "revision": revision, "url": str(upstream)}
+            prepare.prepare_sources(package, topdir, cfg, lock)
+            with tarfile.open(topdir / "SOURCES/example-1.2.3.tar.gz") as tar:
+                self.assertEqual(tar.extractfile("example-1.2.3/hello").read(), b"hello")
+            self.assertEqual((topdir / "SOURCES/extra.patch").read_text(), "patch")
+
+
+def load_tests(loader, tests, pattern):
+    # Package-specific regression tests disappear along with their package.
+    for path in sorted((ROOT / "packages").glob("*/test_*.py")):
+        if not (path.parent / "package.json").is_file():
+            continue
+        spec = importlib.util.spec_from_file_location(f"{path.parent.name}_{path.stem}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        tests.addTests(loader.loadTestsFromModule(module))
+    return tests

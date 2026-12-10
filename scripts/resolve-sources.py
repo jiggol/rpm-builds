@@ -3,29 +3,15 @@
 
 import datetime
 import json
-import os
 import pathlib
 import re
 import subprocess
 import sys
 import tempfile
-import urllib.request
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-PACKAGES = [
-    "foot",
-    "foot-git",
-    "umbriel",
-    "umbriel-git",
-    "xdg-desktop-portal-umbriel",
-    "xdg-desktop-portal-umbriel-git",
-    "noctalia",
-    "noctalia-git",
-    "luciole",
-    "luciole-git",
-    "cockpit-file-sharing",
-]
+from package_config import ROOT, discover_packages, load_package, load_hooks, validate_lock
+
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -54,55 +40,18 @@ def query_spec(spec, version, snapshot):
         )
 
 
-def resolve_cockpit(name):
-    headers = {
-        "User-Agent": "jiggol-rpm-builds",
-        "Accept": "application/vnd.github+json",
-    }
-    token = os.getenv("GITHUB_TOKEN")
-    if token:
-        headers["Authorization"] = "Bearer " + token
-
-    request = urllib.request.Request(
-        "https://api.github.com/repos/45Drives/cockpit-file-sharing/releases/latest",
-        headers=headers,
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        release = json.load(response)
-
-    tag = release["tag_name"]
-    version = tag.removeprefix("v")
-    assert tag.startswith("v") and SEMVER.fullmatch(version)
-
-    suffix = ".el9.src.rpm"
-    asset = next(a for a in release["assets"] if a["name"].endswith(suffix))
-    filename = asset["name"]
-    assert filename.startswith(f"{name}-{version}-")
-
-    url = asset["browser_download_url"]
-    assert url == f"https://github.com/45Drives/{name}/releases/download/{tag}/{filename}"
-
-    nvr = filename.removeprefix(name + "-").removesuffix(suffix) + ".1"
-
-    return dict(package=name, version=version, nvr=nvr, url=url)
-
-
-def resolve_snapshot(base, url):
+def resolve_snapshot(cfg, url):
     with tempfile.TemporaryDirectory() as directory:
         command = ["git", "clone", "--quiet", "--depth", "1", "--no-checkout"]
-        if base != "foot":
-            command += ["--branch", "main"]
+        if cfg["branch"]:
+            command += ["--branch", cfg["branch"]]
 
         subprocess.run(command + [url, directory], check=True)
         sha = run("git", "-C", directory, "rev-parse", "HEAD")
 
-        if base == "foot":
-            source = run("git", "-C", directory, "show", "HEAD:meson.build")
-            version = re.search(
-                r"\bversion\s*:\s*'(\d+\.\d+\.\d+)'", source
-            ).group(1)
-        else:
-            version = run("git", "-C", directory, "show", "HEAD:VERSION")
+        source = run("git", "-C", directory, "show", "HEAD:" + cfg["version_file"])
+        pattern = cfg["version_pattern"]
+        version = re.search(pattern, source).group(1) if pattern else source
 
         timestamp = int(
             run("git", "-C", directory, "show", "-s", "--format=%ct", "HEAD")
@@ -114,13 +63,13 @@ def resolve_snapshot(base, url):
     return version, sha, f"git{stamp}.{sha[:12]}"
 
 
-def resolve_release(base, url):
+def resolve_release(cfg, url):
     refs = {}
     for line in run("git", "ls-remote", "--tags", url).splitlines():
         sha, ref = line.split()
         refs[ref.removeprefix("refs/tags/")] = sha
 
-    prefix = "" if base == "foot" else "v"
+    prefix = cfg["tag_prefix"]
     tags = [
         tag
         for tag in refs
@@ -132,17 +81,15 @@ def resolve_release(base, url):
 
 
 def resolve(name):
-    if name == "cockpit-file-sharing":
-        return resolve_cockpit(name)
+    cfg = load_package(name, ROOT)
+    if cfg["source_type"] == "custom":
+        return load_hooks(ROOT / "packages" / name).resolve(name, cfg)
 
-    base = name.removesuffix("-git")
-    upstream = "https://codeberg.org/dnkl/" if base == "foot" else "https://github.com/noctalia-dev/"
-    url = f"{upstream}{base}.git"
-
-    if name.endswith("-git"):
-        version, sha, snapshot = resolve_snapshot(base, url)
+    url = cfg["upstream"]
+    if cfg["tracking"] == "snapshot":
+        version, sha, snapshot = resolve_snapshot(cfg, url)
     else:
-        version, sha, snapshot = resolve_release(base, url)
+        version, sha, snapshot = resolve_release(cfg, url)
 
     assert SEMVER.fullmatch(version) and re.fullmatch(r"[a-f0-9]{40}", sha)
 
@@ -162,9 +109,11 @@ def resolve(name):
 def main(report_path):
     resolved, failed = [], []
 
-    for name in PACKAGES:
+    packages = discover_packages(ROOT)
+    for name in packages:
         try:
             lock = resolve(name)
+            validate_lock(name, load_package(name, ROOT), lock)
             path = ROOT / "packages" / name / "source.lock.json"
             path.write_text(json.dumps(lock, sort_keys=True, indent=2) + "\n")
 
@@ -177,7 +126,7 @@ def main(report_path):
     # Keep old locks for failed packages, but never submit them in this run.
     report = {"resolved": resolved, "failed": failed}
     report_path.write_text(json.dumps(report) + "\n")
-    print(f"Resolved {len(resolved)}/{len(PACKAGES)} packages", flush=True)
+    print(f"Resolved {len(resolved)}/{len(packages)} packages", flush=True)
 
 
 if __name__ == "__main__":
