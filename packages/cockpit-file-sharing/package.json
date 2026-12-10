@@ -1,0 +1,8 @@
+{
+  "source_type": "custom",
+  "targets": [
+    "epel-10-x86_64"
+  ],
+  "enable_net": true,
+  "dist": ".el10"
+}

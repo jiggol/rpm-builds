@@ -1,0 +1,5 @@
+{
+  "upstream": "https://github.com/noctalia-dev/umbriel.git",
+  "tracking": "snapshot",
+  "branch": "main"
+}

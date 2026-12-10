@@ -1,0 +1,7 @@
+{
+  "upstream": "https://github.com/noctalia-dev/luciole.git",
+  "revision_macro": "upstream_revision",
+  "extra_sources": [
+    "dev.noctalia.luciole.metainfo.xml"
+  ]
+}

@@ -12,15 +12,10 @@ import urllib.parse
 import urllib.request
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+from package_config import ROOT, FEDORA_TARGETS, load_package, validate_lock
+
 OWNER = "jiggol"
 PROJECT = "favorites"
-FEDORA_TARGETS = [
-    "fedora-44-x86_64",
-    "fedora-45-x86_64",
-    "fedora-rawhide-x86_64",
-]
-COCKPIT_TARGETS = ["epel-10-x86_64"]
 ACTIVE = {"pending", "starting", "running", "importing", "waiting", "forked"}
 
 
@@ -86,11 +81,9 @@ def missing_targets(name, lock, targets, force):
 def submit_package(name, config, ref, force):
     path = ROOT / "packages" / name / "source.lock.json"
     lock = json.loads(path.read_text())
-    if lock["package"] != name:
-        raise ValueError("Package name mismatch in lock")
-
-    is_cockpit = name == "cockpit-file-sharing"
-    targets = COCKPIT_TARGETS if is_cockpit else FEDORA_TARGETS
+    cfg = load_package(name, ROOT)
+    validate_lock(name, cfg, lock)
+    targets = cfg["targets"]
     selected = missing_targets(name, lock, targets, force)
 
     if not selected:
@@ -106,7 +99,7 @@ def submit_package(name, config, ref, force):
         "--method", "make_srpm",
         "--nowait",
     ]
-    if is_cockpit:
+    if cfg["enable_net"]:
         args += ["--enable-net", "on"]
 
     for target in selected:
@@ -122,7 +115,10 @@ def main(report_path):
     resolution_errors = report["failed"]
 
     if not resolved:
-        raise SystemExit("No packages resolved: " + ", ".join(resolution_errors))
+        if resolution_errors:
+            raise SystemExit("No packages resolved: " + ", ".join(resolution_errors))
+        print("No packages configured; nothing to build.", flush=True)
+        return
 
     ref = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     force = os.getenv("FORCE_REBUILD", "false").lower() == "true"

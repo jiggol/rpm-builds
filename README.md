@@ -43,12 +43,57 @@ sudo dnf install cockpit-file-sharing
 ## Build pipeline
 
 - [Build workflow](.github/workflows/copr-scm.yml): runs on relevant changes to main, daily at 03:17 UTC (12:17 KST), or manually.
-- `packages/<name>/`: RPM spec, source lock and supporting packaging files.
+- `packages/<name>/`: package manifest (`package.json`), RPM spec, generated source lock and supporting files.
 - `.copr/Makefile` and `scripts/`: source RPM preparation and COPR SCM build submission.
 - `tests/`: regression tests for package-level failure isolation.
 
 Successful or active builds for the same version and chroot are skipped by default. A manual forced rebuild can be requested when needed. Failed source discovery does not submit stale locks or block other packages. A failed package is reported after other submissions have been attempted. GitHub Actions reports submission results; the actual RPM build results are available on the [COPR build monitor](https://copr.fedorainfracloud.org/coprs/jiggol/favorites/monitor/).
 
 The workflow uses the repository's `COPR_CONFIG` secret and GitHub's built-in token. Renew the COPR credentials before expiration. No binary RPMs are published as GitHub Releases.
+
+## Adding and removing packages
+
+Create `packages/<name>/<name>.spec` and `packages/<name>/package.json`.
+For an ordinary stable Git release, the manifest only needs:
+
+```json
+{"upstream": "https://github.com/example/project.git"}
+```
+
+The SPEC must use the overridable `upstream_version` macro (and `snapshot`
+for Git snapshots). The source archive is named `<source_name>-<version>.tar.gz`
+with a matching top-level directory. `source_name` defaults to the package name
+without a trailing `-git`. The workflow discovers manifests automatically
+and generates `source.lock.json`; do not edit the lock manually.
+
+Optional manifest settings:
+
+| Key | Default / meaning |
+| --- | --- |
+| `source_type` | `git`; also `archive` (release tarball) or `custom` |
+| `tracking` | `tag` (numeric X.Y.Z release); `snapshot` follows a branch |
+| `tag_prefix` | `v` |
+| `branch` | upstream default branch |
+| `version_file` | `VERSION` for snapshots |
+| `version_pattern` | optional regex with one capture group for the version |
+| `source_name` | archive basename |
+| `archive_url` | HTTPS release archive template, with `{base}` and `{version}` |
+| `signature` | false; downloads a detached .sig for archive sources |
+| `extra_sources` | filenames copied from the package directory to RPM SOURCES |
+| `revision_macro` | optional SPEC macro containing pinned Git revision |
+| `targets` | Fedora 44, 45 and Rawhide x86_64 |
+| `enable_net` | false; COPR build network access |
+| `dist` | unset; optional SRPM dist macro |
+
+For a different source or preparation mechanism, use `source_type: custom`
+in the JSON manifest and a package-local `hooks.py` implementing
+`resolve(name, cfg)` (returns the source lock dictionary) and
+`prepare(name, cfg, lock, topdir, output)` (prepares sources and the SPEC).
+See Cockpit File Sharing for an example. Hooks are trusted repository code.
+Additional packaging files belong in the package directory.
+
+Delete the entire package directory to stop future submissions; this does not
+delete existing COPR builds or RPMs. Update the README package table as needed.
+No shared script edits are required for additions or removals.
 
 These packages are unofficial and are not affiliated with their upstream projects.
