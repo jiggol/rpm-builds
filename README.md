@@ -53,18 +53,62 @@ The workflow uses the repository's `COPR_CONFIG` secret and GitHub's built-in to
 
 ## Adding and removing packages
 
-Create `packages/<name>/<name>.spec` and `packages/<name>/package.json`.
-For an ordinary stable Git release, the manifest only needs:
+### Quick start
 
-```json
-{"upstream": "https://github.com/example/project.git"}
-```
+1. Create a package directory under `packages/`:
 
-The SPEC must use the overridable `upstream_version` macro (and `snapshot`
-for Git snapshots). The source archive is named `<source_name>-<version>.tar.gz`
-with a matching top-level directory. `source_name` defaults to the package name
-without a trailing `-git`. The workflow discovers manifests automatically
-and generates `source.lock.json`; do not edit the lock manually.
+   ```text
+   packages/example/
+   ├── package.json
+   └── example.spec
+   ```
+
+2. Define the upstream source and build targets in `package.json`.
+   For a stable Git release targeting Fedora:
+
+   ```json
+   {
+     "source_type": "git",
+     "upstream": "https://github.com/example/example.git",
+     "targets": ["fedora-44-x86_64", "fedora-45-x86_64", "fedora-rawhide-x86_64"]
+   }
+   ```
+
+   For EPEL 10, use `"targets": ["epel-10-x86_64"]` instead.
+   The selected chroots must be enabled in the COPR project.
+   For Git snapshots, set `"tracking": "snapshot"` and configure the
+   version file or pattern as needed. Omitted settings use the defaults below.
+
+3. Write the SPEC with the matching package name and overridable version macro:
+
+   ```spec
+   %{!?upstream_version:%global upstream_version 1.0.0}
+
+   Name:           example
+   Version:        %{upstream_version}
+   Release:        1%{?dist}
+   Source0:        example-%{version}.tar.gz
+   ```
+
+   This is only the version/source header; complete the remaining SPEC
+   sections and dependencies for the package. Git snapshots also require
+   an overridable `snapshot` macro, as in [umbriel-git](packages/umbriel-git/umbriel-git.spec).
+   The source archive and its top-level directory use
+   `<source_name>-<version>` (archive suffix `.tar.gz`).
+   List local patches, signatures' keys and other additional files in
+   `extra_sources` as needed.
+
+4. Commit and push to `main`. The workflow discovers `packages/*/package.json`
+   automatically, generates `source.lock.json` and submits missing COPR builds.
+   Do not write the lock manually. Check the Actions run and COPR build monitor.
+
+Use [umbriel](packages/umbriel/) for a standard release,
+[umbriel-git](packages/umbriel-git/) for a snapshot,
+[foot](packages/foot/) for a signed release archive, and
+[cockpit-file-sharing](packages/cockpit-file-sharing/) for custom SRPM preparation.
+
+**Do not modify shared scripts just to add or remove a package.**
+Keep package-specific configuration, patches and hooks in its own directory.
 
 Optional manifest settings:
 
