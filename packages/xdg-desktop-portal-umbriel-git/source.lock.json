@@ -1,8 +1,8 @@
 {
-  "nvr": "1.0.0-0.git20261208133744.605ae52badf5.1",
+  "nvr": "1.0.0-0.git20261213115247.0cb4d759fd85.1",
   "package": "xdg-desktop-portal-umbriel-git",
-  "revision": "605ae52badf5895c9c7d9fc577fb152f2aed5896",
-  "snapshot": "git20261208133744.605ae52badf5",
+  "revision": "0cb4d759fd850211409b7b161787336e68b51105",
+  "snapshot": "git20261213115247.0cb4d759fd85",
   "url": "https://github.com/noctalia-dev/xdg-desktop-portal-umbriel.git",
   "version": "1.0.0"
 }
