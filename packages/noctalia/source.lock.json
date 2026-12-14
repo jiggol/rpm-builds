@@ -1,8 +1,8 @@
 {
-  "nvr": "5.7.0-100",
+  "nvr": "5.8.0-100",
   "package": "noctalia",
-  "revision": "e0a4374110154eda3c0d012f70a4e375f0f33a27",
+  "revision": "102ad37c506cfa11607b041bb1f32e9c1cac1b36",
   "snapshot": "",
   "url": "https://github.com/noctalia-dev/noctalia.git",
-  "version": "5.7.0"
+  "version": "5.8.0"
 }
