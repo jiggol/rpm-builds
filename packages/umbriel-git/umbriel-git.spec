@@ -1,9 +1,9 @@
-%{!?upstream_version:%global upstream_version 1.0.0}
+%{!?upstream_version:%global upstream_version 1.1.0}
 %{!?snapshot:%global snapshot git0.unknown}
 
 Name:           umbriel-git
 Version:        %{upstream_version}
-Release:        0.%{snapshot}.2%{?dist}
+Release:        0.%{snapshot}.3%{?dist}
 Summary:        Git development snapshot of umbriel
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel
@@ -62,13 +62,11 @@ Umbriel portal backend is a separate RPM.
 %autosetup -n umbriel-%{version}
 
 %build
-%meson --buildtype=release -Dtests=disabled -Dharness=disabled
+%meson --buildtype=release -Dtests=disabled -Dharness=disabled -Dinit=systemd
 %meson_build
 
 %install
 %meson_install
-# Fedora uses systemd; exclude upstream dinit service files.
-rm -rf %{buildroot}%{_prefix}/lib/dinit.d
 # Generate shell completions from the built native binary, per upstream PACKAGING.md.
 install -d %{buildroot}%{_datadir}/bash-completion/completions \
            %{buildroot}%{_datadir}/zsh/site-functions \

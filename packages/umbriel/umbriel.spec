@@ -1,8 +1,8 @@
-%{!?upstream_version:%global upstream_version 1.0.0}
+%{!?upstream_version:%global upstream_version 1.1.0}
 
 Name:           umbriel
 Version:        %{upstream_version}
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Umbriel Wayland compositor
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel
@@ -30,7 +30,6 @@ BuildRequires:  pkgconfig(pangocairo)
 BuildRequires:  pkgconfig(libdrm) >= 2.4.129
 BuildRequires:  pkgconfig(libdisplay-info) >= 0.3
 BuildRequires:  pkgconfig(libudev)
-BuildRequires:  pkgconfig(libsystemd) >= 243
 BuildRequires:  pkgconfig(xcb)
 BuildRequires:  pkgconfig(xcb-icccm)
 BuildRequires:  pkgconfig(xcb-ewmh)
@@ -45,6 +44,8 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       xorg-x11-server-Xwayland
 Recommends:     systemd >= 254
+# Upstream loads libsystemd dynamically for the optional localed keymap.
+Recommends:     systemd-libs >= 243
 Recommends:     dejavu-sans-fonts
 Requires:       xdg-desktop-portal-umbriel >= 1.0.0
 Conflicts:      xdg-desktop-portal-umbriel-git
@@ -60,13 +61,11 @@ Umbriel portal backend is a separate RPM.
 %autosetup -n umbriel-%{version}
 
 %build
-%meson --buildtype=release -Dtests=disabled -Dharness=disabled -Dlocaled=enabled
+%meson --buildtype=release -Dtests=disabled -Dharness=disabled -Dinit=systemd
 %meson_build
 
 %install
 %meson_install
-# Fedora uses systemd; exclude upstream dinit service files.
-rm -rf %{buildroot}%{_prefix}/lib/dinit.d
 # Generate shell completions from the built native binary, per upstream PACKAGING.md.
 install -d %{buildroot}%{_datadir}/bash-completion/completions \
            %{buildroot}%{_datadir}/zsh/site-functions \
