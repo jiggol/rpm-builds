@@ -2,7 +2,12 @@
 
 Name:           umbriel
 Version:        %{upstream_version}
-Release:        4%{?dist}
+# New upstream versions start at packaging revision 1.
+%global packaging_revision 1
+%if "%{upstream_version}" == "1.1.0"
+%global packaging_revision 4
+%endif
+Release:        %{packaging_revision}%{?dist}
 Summary:        Umbriel Wayland compositor
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel

@@ -5,7 +5,12 @@
 
 Name:       luciole
 Version:    %{upstream_version}
-Release:    5%{?dist}
+# New upstream versions start at packaging revision 1.
+%global packaging_revision 1
+%if "%{upstream_version}" == "1.2.0"
+%global packaging_revision 5
+%endif
+Release:        %{packaging_revision}%{?dist}
 Summary:    A native file manager with list, grid, and Miller column support for Wayland
 
 License:    MIT

@@ -3,7 +3,12 @@
 
 Name:           xdg-desktop-portal-umbriel-git
 Version:        %{upstream_version}
-Release:        0.%{snapshot}.1%{?dist}
+# New upstream versions start at packaging revision 1.
+%global packaging_revision 1
+%if "%{upstream_version}" == "1.1.0"
+%global packaging_revision 1
+%endif
+Release:        0.%{snapshot}.%{packaging_revision}%{?dist}
 Summary:        Git development snapshot of xdg-desktop-portal-umbriel
 License:        MIT
 URL:            https://github.com/noctalia-dev/xdg-desktop-portal-umbriel

@@ -51,6 +51,17 @@ Successful or active builds for the same version and chroot are skipped by defau
 
 The workflow uses the repository's `COPR_CONFIG` secret and GitHub's built-in token. Renew the COPR credentials before expiration. No binary RPMs are published as GitHub Releases.
 
+### RPM release numbering
+
+When the upstream version changes, standard packages start at release 1.
+Git snapshots retain their `0.git…` prefix and start the packaging revision
+at 1. Existing versions retain their current revision to preserve upgrade
+paths. Cockpit File Sharing follows the upstream SRPM release plus its
+downstream suffix.
+
+For a packaging-only change, update the version-specific
+`packaging_revision` in the SPEC and increment it for that version.
+
 ## Adding and removing packages
 
 ### Quick start

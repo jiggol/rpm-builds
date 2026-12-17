@@ -331,6 +331,28 @@ class PackageDiscovery(unittest.TestCase):
             self.assertEqual((topdir / "SOURCES/extra.patch").read_text(), "patch")
 
 
+
+@unittest.skipUnless(shutil.which("rpmspec"), "rpmspec is required")
+class PackagingRevision(unittest.TestCase):
+    def test_current_and_next_upstream_versions(self):
+        for name in package_config.discover_packages(ROOT):
+            cfg = package_config.load_package(name, ROOT)
+            if cfg["source_type"] == "custom":
+                continue
+            directory = ROOT / "packages" / name
+            lock = json.loads((directory / "source.lock.json").read_text())
+            spec = directory / f"{name}.spec"
+            version = lock["version"]
+            snapshot = lock.get("snapshot", "")
+            with self.subTest(package=name):
+                self.assertTrue(resolve.query_spec(spec, version, snapshot).startswith(version + "-"))
+                next_version = f"{int(version.split('.')[0]) + 1}.0.0"
+                nvr = resolve.query_spec(spec, next_version, snapshot)
+                if snapshot:
+                    self.assertEqual(nvr, f"{next_version}-0.{snapshot}.1")
+                else:
+                    self.assertEqual(nvr, f"{next_version}-1")
+
 def load_tests(loader, tests, pattern):
     # Package-specific regression tests disappear along with their package.
     for path in sorted((ROOT / "packages").glob("*/test_*.py")):

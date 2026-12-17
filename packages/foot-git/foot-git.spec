@@ -8,7 +8,12 @@
 %{!?snapshot:%global snapshot git0.unknown}
 Name:           foot-git
 Version:        %{upstream_version}
-Release:        0.%{snapshot}.3%{?dist}
+# New upstream versions start at packaging revision 1.
+%global packaging_revision 1
+%if "%{upstream_version}" == "1.28.0"
+%global packaging_revision 3
+%endif
+Release:        0.%{snapshot}.%{packaging_revision}%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 License:        MIT AND CC-BY-SA-4.0
