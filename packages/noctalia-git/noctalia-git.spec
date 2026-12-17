@@ -3,7 +3,12 @@
 
 Name:           noctalia-git
 Version:        %{upstream_version}
-Release:        0.%{snapshot}.1%{?dist}
+# New upstream versions start at packaging revision 1.
+%global packaging_revision 1
+%if "%{upstream_version}" == "5.8.0"
+%global packaging_revision 1
+%endif
+Release:        0.%{snapshot}.%{packaging_revision}%{?dist}
 Summary:        A sleek, customizable desktop shell crafted for Wayland
 License:        Apache-2.0 AND MIT AND BSD-3-Clause AND HPND-sell-variant AND LGPL-2.1-or-later
 URL:            https://github.com/noctalia-dev/noctalia
