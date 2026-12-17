@@ -6,7 +6,12 @@
 %{!?snapshot:%global snapshot git0.unknown}
 Name:       luciole-git
 Version:    %{upstream_version}
-Release:    0.%{snapshot}.2%{?dist}
+# New upstream versions start at packaging revision 1.
+%global packaging_revision 1
+%if "%{upstream_version}" == "1.2.0"
+%global packaging_revision 2
+%endif
+Release:    0.%{snapshot}.%{packaging_revision}%{?dist}
 Summary:    A native file manager with list, grid, and Miller column support for Wayland
 
 License:    MIT
