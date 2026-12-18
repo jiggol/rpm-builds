@@ -1,6 +1,7 @@
 {
   "nvr": "5.8.0-100",
   "package": "noctalia",
+  "packaging_hash": "4cb2e346dfa39b8152fb5693567ef1fff6e3d2214815cf51fdc69a5d3e3edecb",
   "revision": "102ad37c506cfa11607b041bb1f32e9c1cac1b36",
   "snapshot": "",
   "url": "https://github.com/noctalia-dev/noctalia.git",
