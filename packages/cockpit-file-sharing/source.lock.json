@@ -1,6 +1,8 @@
 {
   "nvr": "4.6.4-1.1",
   "package": "cockpit-file-sharing",
+  "packaging_hash": "a5d28c807f21db634b79a4a4f7e9c8c19c630125d6d202e2b972daadc1bd1a2e",
+  "sha256": "cf3f959a0fbfaf80bcaf42d04a10733142f0806a53ab1440b5862c705616a1c6",
   "url": "https://github.com/45Drives/cockpit-file-sharing/releases/download/v4.6.4/cockpit-file-sharing-4.6.4-1.el9.src.rpm",
   "version": "4.6.4"
 }
