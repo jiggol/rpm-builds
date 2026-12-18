@@ -16,6 +16,7 @@ class CockpitPreparation(unittest.TestCase):
         self.assertIn("Release: 1.1%{?dist}", result)
         self.assertIn("OS_PACKAGE_RELEASE=el10", result)
         self.assertIn("BuildRequires: make, git", result)
+        self.assertIn(f"corepack@{adapt.COREPACK_VERSION}", result)
         self.assertIn("corepack prepare yarn@4.6.0 --activate", result)
         self.assertEqual(result.count(adapt.NODE_PATH), 2)
 
