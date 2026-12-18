@@ -133,5 +133,15 @@ def validate_lock(name, cfg, lock):
         if cfg["tracking"] == "snapshot":
             if not re.fullmatch(r"git\d{14}\.[a-f0-9]{12}", snapshot):
                 raise ValueError("Invalid locked snapshot")
+            # Caret notation: post-release snapshot, e.g.
+            # 1.1.0^git20261217223814.66c1451e889d-3.  The lock's version
+            # field stays the plain upstream version.
+            if not re.fullmatch(
+                re.escape(lock["version"]) + r"\^" + re.escape(snapshot) + r"-\d+",
+                lock["nvr"],
+            ):
+                raise ValueError("Invalid locked snapshot NVR")
         elif snapshot:
             raise ValueError("Unexpected snapshot for release")
+        elif not re.fullmatch(re.escape(lock["version"]) + r"-\d+(?:\.\d+)?", lock["nvr"]):
+            raise ValueError("Invalid locked release NVR")

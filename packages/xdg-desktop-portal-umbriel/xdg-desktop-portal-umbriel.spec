@@ -1,11 +1,11 @@
-%{!?upstream_version:%global upstream_version 1.0.0}
+%{!?upstream_version:%global upstream_version 1.1.0}
 
 Name:           xdg-desktop-portal-umbriel
 Version:        %{upstream_version}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "1.1.0"
-%global packaging_revision 3
+%global packaging_revision 4
 %endif
 Release:        %{packaging_revision}%{?dist}
 Summary:        XDG Desktop Portal backend for Umbriel

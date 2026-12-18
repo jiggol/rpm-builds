@@ -7,18 +7,18 @@
 
 %{!?snapshot:%global snapshot git0.unknown}
 Name:           foot-git
-Version:        %{upstream_version}
+Version:        %{upstream_version}^%{snapshot}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "1.28.0"
 %global packaging_revision 3
 %endif
-Release:        0.%{snapshot}.%{packaging_revision}%{?dist}
+Release:        %{packaging_revision}%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 License:        MIT AND CC-BY-SA-4.0
 URL:            https://codeberg.org/dnkl/foot
-Source0:        foot-%{version}.tar.gz
+Source0:        foot-%{upstream_version}.tar.gz
 Source3:        org.codeberg.dnkl.foot.metainfo.xml
 
 BuildRequires:  gcc
@@ -66,7 +66,7 @@ Conflicts:      foot-terminfo
 %{summary}.
 
 %prep
-%autosetup -n foot-%{version} -p1
+%autosetup -n foot-%{upstream_version} -p1
 
 %build
 %meson \

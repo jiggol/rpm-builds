@@ -1,22 +1,22 @@
 # Based on Terra Luciole packaging by Cypress Reed and upstream PACKAGING.md.
 %global appid dev.noctalia.luciole
-%{!?upstream_version:%global upstream_version 1.1.0}
+%{!?upstream_version:%global upstream_version 1.2.0}
 %{!?upstream_revision:%global upstream_revision unknown}
 
 %{!?snapshot:%global snapshot git0.unknown}
 Name:       luciole-git
-Version:    %{upstream_version}
+Version:    %{upstream_version}^%{snapshot}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "1.2.0"
 %global packaging_revision 2
 %endif
-Release:    0.%{snapshot}.%{packaging_revision}%{?dist}
+Release:    %{packaging_revision}%{?dist}
 Summary:    A native file manager with list, grid, and Miller column support for Wayland
 
 License:    MIT
 URL:        https://github.com/noctalia-dev/luciole
-Source0:    luciole-%{version}.tar.gz
+Source0:    luciole-%{upstream_version}.tar.gz
 Source1:    %{appid}.metainfo.xml
 
 BuildRequires:  gcc
@@ -87,7 +87,7 @@ Luciole is a native Wayland file manager with list,
 grid and optional Miller column views, tabs, split view and a side preview.
 
 %prep
-%autosetup -n luciole-%{version}
+%autosetup -n luciole-%{upstream_version}
 
 %build
 %meson --buildtype=release -Dtests=disabled -Dnative_optimizations=false -Dbuild_revision=%{upstream_revision}

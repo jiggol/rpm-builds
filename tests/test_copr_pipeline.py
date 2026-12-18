@@ -45,7 +45,7 @@ class FailureIsolation(unittest.TestCase):
             if name == "cockpit-file-sharing":
                 cfg.update(targets=["epel-10-x86_64"], enable_net=True)
             (path / "package.json").write_text(json.dumps(cfg))
-            (path / "source.lock.json").write_text(json.dumps(self.lock(name, "old")))
+            (path / "source.lock.json").write_text(json.dumps(self.lock(name, "1.2.3-1")))
 
     def lock(self, name, nvr):
         cfg = package_config.load_package(name, self.root)
@@ -57,7 +57,7 @@ class FailureIsolation(unittest.TestCase):
         def discovery(name):
             if name == "cockpit-file-sharing":
                 raise OSError("API unavailable")
-            return self.lock(name, "new")
+            return self.lock(name, "1.2.3-2")
 
         with (
             patch.object(resolve, "ROOT", self.root),
@@ -71,7 +71,7 @@ class FailureIsolation(unittest.TestCase):
         self.assertEqual(report["failed"], ["cockpit-file-sharing"])
 
         old = self.root / "packages/cockpit-file-sharing/source.lock.json"
-        self.assertEqual(json.loads(old.read_text())["nvr"], "old")
+        self.assertEqual(json.loads(old.read_text())["nvr"], "1.2.3-1")
 
         with (
             patch.object(submit, "ROOT", self.root),
@@ -409,11 +409,15 @@ class PackagingRevision(unittest.TestCase):
             version = lock["version"]
             snapshot = lock.get("snapshot", "")
             with self.subTest(package=name):
-                self.assertTrue(resolve.query_spec(spec, version, snapshot).startswith(version + "-"))
+                current = resolve.query_spec(spec, version, snapshot)
+                if snapshot:
+                    self.assertTrue(current.startswith(f"{version}^{snapshot}-"))
+                else:
+                    self.assertTrue(current.startswith(version + "-"))
                 next_version = f"{int(version.split('.')[0]) + 1}.0.0"
                 nvr = resolve.query_spec(spec, next_version, snapshot)
                 if snapshot:
-                    self.assertEqual(nvr, f"{next_version}-0.{snapshot}.1")
+                    self.assertEqual(nvr, f"{next_version}^{snapshot}-1")
                 else:
                     self.assertEqual(nvr, f"{next_version}-1")
 

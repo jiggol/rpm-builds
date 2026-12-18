@@ -1,18 +1,18 @@
-%{!?upstream_version:%global upstream_version 5.4.1}
+%{!?upstream_version:%global upstream_version 5.8.0}
 %{!?snapshot:%global snapshot git0.unknown}
 
 Name:           noctalia-git
-Version:        %{upstream_version}
+Version:        %{upstream_version}^%{snapshot}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "5.8.0"
 %global packaging_revision 1
 %endif
-Release:        0.%{snapshot}.%{packaging_revision}%{?dist}
+Release:        %{packaging_revision}%{?dist}
 Summary:        A sleek, customizable desktop shell crafted for Wayland
 License:        Apache-2.0 AND MIT AND BSD-3-Clause AND HPND-sell-variant AND LGPL-2.1-or-later
 URL:            https://github.com/noctalia-dev/noctalia
-Source0:        noctalia-%{version}.tar.gz
+Source0:        noctalia-%{upstream_version}.tar.gz
 
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
@@ -79,7 +79,7 @@ This package replaces the distro's older noctalia RPM and includes all
 runtime assets required by the Wayland desktop shell.
 
 %prep
-%autosetup -n noctalia-%{version}
+%autosetup -n noctalia-%{upstream_version}
 
 %build
 %meson --buildtype=release -Dtests=disabled -Dnative_optimizations=false -Dpam_service=login

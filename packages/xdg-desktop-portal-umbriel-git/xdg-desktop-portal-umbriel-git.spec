@@ -1,18 +1,18 @@
-%{!?upstream_version:%global upstream_version 1.0.0}
+%{!?upstream_version:%global upstream_version 1.1.0}
 %{!?snapshot:%global snapshot git0.unknown}
 
 Name:           xdg-desktop-portal-umbriel-git
-Version:        %{upstream_version}
+Version:        %{upstream_version}^%{snapshot}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "1.1.0"
 %global packaging_revision 1
 %endif
-Release:        0.%{snapshot}.%{packaging_revision}%{?dist}
+Release:        %{packaging_revision}%{?dist}
 Summary:        Git development snapshot of xdg-desktop-portal-umbriel
 License:        MIT
 URL:            https://github.com/noctalia-dev/xdg-desktop-portal-umbriel
-Source0:        xdg-desktop-portal-umbriel-%{version}.tar.gz
+Source0:        xdg-desktop-portal-umbriel-%{upstream_version}.tar.gz
 
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
@@ -55,7 +55,7 @@ including its screen and window sharing picker. Provides
 ScreenCast, Screenshot, InputCapture, and GlobalShortcuts portals.
 
 %prep
-%autosetup -n xdg-desktop-portal-umbriel-%{version}
+%autosetup -n xdg-desktop-portal-umbriel-%{upstream_version}
 
 %build
 %meson --buildtype=release -Dtests=false -Dpicker=true

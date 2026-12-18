@@ -2,17 +2,17 @@
 %{!?snapshot:%global snapshot git0.unknown}
 
 Name:           umbriel-git
-Version:        %{upstream_version}
+Version:        %{upstream_version}^%{snapshot}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "1.1.0"
 %global packaging_revision 3
 %endif
-Release:        0.%{snapshot}.%{packaging_revision}%{?dist}
+Release:        %{packaging_revision}%{?dist}
 Summary:        Git development snapshot of umbriel
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel
-Source0:        umbriel-%{version}.tar.gz
+Source0:        umbriel-%{upstream_version}.tar.gz
 
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
@@ -64,7 +64,7 @@ built from a pinned upstream main commit for Fedora. The matching
 Umbriel portal backend is a separate RPM.
 
 %prep
-%autosetup -n umbriel-%{version}
+%autosetup -n umbriel-%{upstream_version}
 
 %build
 %meson --buildtype=release -Dtests=disabled -Dharness=disabled -Dinit=systemd
