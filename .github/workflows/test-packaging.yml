@@ -18,7 +18,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run packaging regression tests
         run: python3 -m unittest discover -s tests -p test_copr_pipeline.py
       - name: Check shell entry point

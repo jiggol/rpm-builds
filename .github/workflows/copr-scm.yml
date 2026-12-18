@@ -34,7 +34,7 @@ jobs:
     steps:
       - name: Install version discovery and COPR tools
         run: dnf -y install git rpm-build redhat-rpm-config copr-cli python3
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
       - name: Configure Git workspace
