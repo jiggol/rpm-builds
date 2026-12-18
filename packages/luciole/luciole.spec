@@ -1,6 +1,6 @@
 # Based on Terra Luciole packaging by Cypress Reed and upstream PACKAGING.md.
 %global appid dev.noctalia.luciole
-%{!?upstream_version:%global upstream_version 1.1.0}
+%{!?upstream_version:%global upstream_version 1.2.0}
 %{!?upstream_revision:%global upstream_revision unknown}
 
 Name:       luciole
@@ -8,7 +8,7 @@ Version:    %{upstream_version}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "1.2.0"
-%global packaging_revision 5
+%global packaging_revision 6
 %endif
 Release:        %{packaging_revision}%{?dist}
 Summary:    A native file manager with list, grid, and Miller column support for Wayland

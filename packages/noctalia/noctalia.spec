@@ -1,11 +1,11 @@
-%{!?upstream_version:%global upstream_version 5.4.1}
+%{!?upstream_version:%global upstream_version 5.8.0}
 
 Name:           noctalia
 Version:        %{upstream_version}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "5.8.0"
-%global packaging_revision 100
+%global packaging_revision 101
 %endif
 Release:        %{packaging_revision}%{?dist}
 Summary:        A sleek, customizable desktop shell crafted for Wayland

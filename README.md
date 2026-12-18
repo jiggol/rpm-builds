@@ -54,10 +54,21 @@ The workflow uses the repository's `COPR_CONFIG` secret and GitHub's built-in to
 ### RPM release numbering
 
 When the upstream version changes, standard packages start at release 1.
-Git snapshots retain their `0.git…` prefix and start the packaging revision
-at 1. Existing versions retain their current revision to preserve upgrade
-paths. Cockpit File Sharing follows the upstream SRPM release plus its
-downstream suffix.
+Git snapshots use caret notation in the version, for example
+`umbriel-git 1.1.0^git20261217223814.66c1451e889d-3`: the part after `^`
+identifies the snapshot commit, and RPM sorts it above the corresponding
+stable release (`1.1.0-4`) but below the next upstream version. The release
+is the packaging revision, starting at 1 for a new upstream version.
+Existing versions retain their current revision to preserve upgrade paths.
+Cockpit File Sharing follows the upstream SRPM release plus its downstream
+suffix.
+
+Stable packages here are a backup for when Fedora's official update is
+delayed; they are not meant to take precedence over the official package.
+The large releases of foot (102) and noctalia (101) are historical, and
+resetting to release 1 on the next upstream version is intentional: while
+the official package lags behind, the newer upstream version still wins,
+and once Fedora catches up, its higher release takes over again.
 
 For a packaging-only change, update the version-specific
 `packaging_revision` in the SPEC and increment it for that version.

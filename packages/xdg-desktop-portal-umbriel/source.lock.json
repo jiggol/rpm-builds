@@ -1,7 +1,7 @@
 {
-  "nvr": "1.1.0-3",
+  "nvr": "1.1.0-4",
   "package": "xdg-desktop-portal-umbriel",
-  "packaging_hash": "e397be225ec87eebe14f2f338ad8087271c09ade0760d002f7ecabe779c3dbcd",
+  "packaging_hash": "96b6eb82e1cbf95a634c7fe1722c6d103353d38fbdd6cf501f22519b44151d64",
   "revision": "dc36ea11c476aff7d25521b1f33c0f47949fcacf",
   "snapshot": "",
   "url": "https://github.com/noctalia-dev/xdg-desktop-portal-umbriel.git",
