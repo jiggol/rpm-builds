@@ -17,6 +17,11 @@ from package_config import ROOT, FEDORA_TARGETS, load_package, validate_lock
 OWNER = "jiggol"
 PROJECT = "favorites"
 ACTIVE = {"pending", "starting", "running", "importing", "waiting", "forked"}
+# Resubmitting a deterministically failing build every day only adds noise.
+# After this many failed attempts for the same NVR and chroot, stop and
+# report instead; a manual forced rebuild bypasses the cap.
+MAX_FAILED_ATTEMPTS = 3
+MONITOR_URL = f"https://copr.fedorainfracloud.org/coprs/{OWNER}/{PROJECT}/monitor/"
 
 
 def api(endpoint, **params):
@@ -46,7 +51,16 @@ def chroot_state(build, chroots, target):
 
 
 def missing_targets(name, lock, targets, force):
+    """Return (targets to submit, {target: failed attempts}) for this NVR.
+
+    Builds are listed newest first.  A target is decided once an active or
+    succeeded build is seen, or once it has failed MAX_FAILED_ATTEMPTS
+    times without succeeding (unless forced).
+    """
     remaining = set(targets)
+    selected = set()
+    failures = {target: 0 for target in targets}
+    blocked = {}
     offset = 0
     limit = 100
 
@@ -66,16 +80,26 @@ def missing_targets(name, lock, targets, force):
                 continue
 
             chroots = build.get("chroots") or []
-            for target in remaining.intersection(chroots):
+            for target in list(remaining.intersection(chroots)):
                 state = chroot_state(build, chroots, target)
-                if state in ACTIVE or (state == "succeeded" and not force):
+                if state in ACTIVE:
                     remaining.remove(target)
+                elif state == "succeeded":
+                    remaining.remove(target)
+                    if force:
+                        selected.add(target)
+                elif state == "failed" and not force:
+                    failures[target] += 1
+                    if failures[target] >= MAX_FAILED_ATTEMPTS:
+                        remaining.remove(target)
+                        blocked[target] = failures[target]
 
         if len(items) < limit:
             break
         offset += len(items)
 
-    return [target for target in targets if target in remaining]
+    selected |= remaining
+    return [target for target in targets if target in selected], blocked
 
 
 def submit_package(name, config, ref, force):
@@ -84,11 +108,11 @@ def submit_package(name, config, ref, force):
     cfg = load_package(name, ROOT)
     validate_lock(name, cfg, lock)
     targets = cfg["targets"]
-    selected = missing_targets(name, lock, targets, force)
+    selected, blocked = missing_targets(name, lock, targets, force)
 
-    if not selected:
+    if not selected and not blocked:
         print(name, lock["nvr"], "already built or queued", flush=True)
-        return
+        return []
 
     args = [
         "copr-cli", "--config", str(config), "buildscm",
@@ -105,8 +129,20 @@ def submit_package(name, config, ref, force):
     for target in selected:
         args += ["--chroot", target]
 
-    print("Submitting", name, lock["nvr"], selected, flush=True)
-    subprocess.run(args + [f"{OWNER}/{PROJECT}"], check=True)
+    if selected:
+        print("Submitting", name, lock["nvr"], selected, flush=True)
+        subprocess.run(args + [f"{OWNER}/{PROJECT}"], check=True)
+
+    if blocked:
+        detail = ", ".join(
+            f"{target} failed {count} times" for target, count in blocked.items()
+        )
+        raise RuntimeError(
+            f"COPR build for {lock['nvr']} keeps failing ({detail}); "
+            f"not resubmitting. See {MONITOR_URL} "
+            "or run the workflow manually with rebuild enabled."
+        )
+    return selected
 
 
 def main(report_path):
@@ -123,6 +159,7 @@ def main(report_path):
     ref = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     force = os.getenv("FORCE_REBUILD", "false").lower() == "true"
     errors = []
+    submitted = []
 
     with tempfile.TemporaryDirectory() as directory:
         config = pathlib.Path(directory) / "copr"
@@ -131,7 +168,8 @@ def main(report_path):
 
         for name in sorted(resolved):
             try:
-                submit_package(name, config, ref, force)
+                if submit_package(name, config, ref, force):
+                    submitted.append(name)
             except Exception as exc:
                 print("ERROR:", name, str(exc), flush=True)
                 errors.append(name)
@@ -141,6 +179,21 @@ def main(report_path):
         failures.append("Resolution failed: " + ", ".join(resolution_errors))
     if errors:
         failures.append("Submission failed: " + ", ".join(errors))
+
+    summary = os.getenv("GITHUB_STEP_SUMMARY")
+    if summary:
+        lines = [
+            "## COPR submission",
+            "",
+            f"- Submitted: {', '.join(submitted) or 'none'}",
+            f"- Already built or queued: "
+            f"{len(resolved) - len(submitted) - len(errors)} package(s)",
+        ]
+        if failures:
+            lines.append("- Failed: " + "; ".join(failures))
+        lines.append(f"- Build results: {MONITOR_URL}")
+        with open(summary, "a") as handle:
+            handle.write("\n".join(lines) + "\n")
 
     if failures:
         raise SystemExit("; ".join(failures))

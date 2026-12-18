@@ -1,6 +1,7 @@
 {
   "nvr": "1.28.0-0.git20261214141607.556e30d13a4d.3",
   "package": "foot-git",
+  "packaging_hash": "b19b6b6e9c43e6d3c22aef25fd2570fd490055b1045a3bc89fb9acbf141d3d47",
   "revision": "556e30d13a4d98b5942d10a6c04c6fa61d479082",
   "snapshot": "git20261214141607.556e30d13a4d",
   "url": "https://codeberg.org/dnkl/foot.git",

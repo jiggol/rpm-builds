@@ -78,7 +78,7 @@ class FailureIsolation(unittest.TestCase):
             patch.dict(os.environ, {"COPR_CONFIG": "test"}),
             patch.object(submit.subprocess, "check_output", return_value="a" * 40),
             patch.object(
-                submit, "missing_targets", return_value=["fedora-45-x86_64"]
+                submit, "missing_targets", return_value=(["fedora-45-x86_64"], {})
             ) as missing,
             patch.object(submit.subprocess, "run") as run,
         ):
@@ -95,7 +95,7 @@ class FailureIsolation(unittest.TestCase):
             patch.object(submit, "ROOT", self.root),
             patch.dict(os.environ, {"COPR_CONFIG": "test"}),
             patch.object(submit.subprocess, "check_output", return_value="a" * 40),
-            patch.object(submit, "missing_targets", return_value=["fedora-45-x86_64"]),
+            patch.object(submit, "missing_targets", return_value=(["fedora-45-x86_64"], {})),
             patch.object(
                 submit.subprocess, "run", side_effect=[OSError("COPR unavailable"), None]
             ) as run,
@@ -122,7 +122,7 @@ class FailureIsolation(unittest.TestCase):
             patch.dict(os.environ, {"COPR_CONFIG": "test", "FORCE_REBUILD": "false"}),
             patch.object(submit.subprocess, "check_output", return_value="a" * 40),
             patch.object(
-                submit, "missing_targets", return_value=["epel-10-x86_64"]
+                submit, "missing_targets", return_value=(["epel-10-x86_64"], {})
             ) as missing,
             patch.object(submit.subprocess, "run") as run,
         ):
@@ -145,11 +145,12 @@ class BuildTargets(unittest.TestCase):
         targets = ["epel-10-x86_64"]
 
         with patch.object(submit, "api", return_value={"items": [build]}):
-            selected = submit.missing_targets(
+            selected, blocked = submit.missing_targets(
                 "cockpit-file-sharing", {"nvr": "4.6.4-1.1"}, targets, False
             )
 
         self.assertEqual(selected, targets)
+        self.assertEqual(blocked, {})
 
     def test_force_rebuild_keeps_active_chroots_excluded(self):
         build = {
@@ -162,11 +163,70 @@ class BuildTargets(unittest.TestCase):
         targets = submit.FEDORA_TARGETS
 
         with patch.object(submit, "api", return_value={"items": [build]}):
-            normal = submit.missing_targets("foot", {"nvr": "1.2.3-1"}, targets, False)
-            forced = submit.missing_targets("foot", {"nvr": "1.2.3-1"}, targets, True)
+            normal, _ = submit.missing_targets("foot", {"nvr": "1.2.3-1"}, targets, False)
+            forced, _ = submit.missing_targets("foot", {"nvr": "1.2.3-1"}, targets, True)
 
         self.assertEqual(normal, ["fedora-rawhide-x86_64"])
         self.assertEqual(forced, ["fedora-45-x86_64", "fedora-rawhide-x86_64"])
+
+    def test_repeated_failures_stop_resubmission(self):
+        builds = [
+            {
+                "source_package": {"version": "1.2.3-1.fc45"},
+                "chroots": ["fedora-45-x86_64"],
+                "state": "failed",
+            }
+            for _ in range(submit.MAX_FAILED_ATTEMPTS)
+        ]
+        targets = ["fedora-45-x86_64"]
+
+        with patch.object(submit, "api", return_value={"items": builds}):
+            selected, blocked = submit.missing_targets(
+                "foot", {"nvr": "1.2.3-1"}, targets, False
+            )
+            forced, forced_blocked = submit.missing_targets(
+                "foot", {"nvr": "1.2.3-1"}, targets, True
+            )
+
+        self.assertEqual(selected, [])
+        self.assertEqual(blocked, {"fedora-45-x86_64": submit.MAX_FAILED_ATTEMPTS})
+        self.assertEqual(forced, targets)
+        self.assertEqual(forced_blocked, {})
+
+
+class PackagingChange(unittest.TestCase):
+    def test_packaging_change_without_release_bump_fails_resolution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "packages" / "example"
+            directory.mkdir(parents=True)
+            (directory / "example.spec").write_text("Name: example\n")
+            (directory / "package.json").write_text(
+                json.dumps({"upstream": "https://example.org/example.git"})
+            )
+            lock = {
+                "package": "example", "version": "1.2.3", "nvr": "1.2.3-1",
+                "url": "https://example.org/example.git",
+                "revision": "a" * 40, "snapshot": "",
+                "packaging_hash": package_config.packaging_hash("example", root),
+            }
+            (directory / "source.lock.json").write_text(json.dumps(lock))
+            # Change the recipe without bumping the release.
+            (directory / "example.spec").write_text("Name: example\n# changed\n")
+            report = root / "report.json"
+
+            with (patch.object(resolve, "ROOT", root),
+                  patch.object(resolve, "resolve", return_value=dict(lock))):
+                resolve.main(report)
+
+            self.assertEqual(
+                json.loads(report.read_text()),
+                {"resolved": [], "failed": ["example"]},
+            )
+            # The old lock is kept so the change is not silently accepted.
+            self.assertEqual(
+                json.loads((directory / "source.lock.json").read_text()), lock
+            )
 
 
 class SpecPreparation(unittest.TestCase):
@@ -227,9 +287,13 @@ class PackageDiscovery(unittest.TestCase):
                   patch.object(resolve, "query_spec", return_value="1.2.3-1")):
                 resolve.main(report)
             self.assertEqual(json.loads(report.read_text())["resolved"], ["new-package"])
-            self.assertEqual(json.loads((directory / "source.lock.json").read_text()), lock)
+            written = json.loads((directory / "source.lock.json").read_text())
+            self.assertEqual(
+                written,
+                {**lock, "packaging_hash": package_config.packaging_hash("new-package", root)},
+            )
             with (patch.object(submit, "ROOT", root),
-                  patch.object(submit, "missing_targets", return_value=["fedora-45-x86_64"]),
+                  patch.object(submit, "missing_targets", return_value=(["fedora-45-x86_64"], {})),
                   patch.object(submit.subprocess, "run") as run):
                 submit.submit_package("new-package", root / "copr", "b" * 40, False)
             self.assertIn("packages/new-package", run.call_args.args[0])
@@ -260,7 +324,7 @@ class PackageDiscovery(unittest.TestCase):
                 "url": "https://example.org/other.git", "revision": "a" * 40, "snapshot": ""
             }))
             with (patch.object(submit, "ROOT", root),
-                  patch.object(submit, "missing_targets", return_value=["epel-10-x86_64"]) as missing,
+                  patch.object(submit, "missing_targets", return_value=(["epel-10-x86_64"], {})) as missing,
                   patch.object(submit.subprocess, "run") as run):
                 submit.submit_package("other", root / "copr", "b" * 40, False)
             self.assertEqual(missing.call_args.args[2], ["epel-10-x86_64"])

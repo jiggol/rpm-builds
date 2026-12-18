@@ -10,7 +10,9 @@ import sys
 import tempfile
 
 
-from package_config import ROOT, discover_packages, load_package, load_hooks, validate_lock
+from package_config import (
+    ROOT, discover_packages, load_package, load_hooks, packaging_hash, validate_lock,
+)
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 
@@ -112,9 +114,26 @@ def main(report_path):
     packages = discover_packages(ROOT)
     for name in packages:
         try:
+            path = ROOT / "packages" / name / "source.lock.json"
+            old_lock = json.loads(path.read_text()) if path.is_file() else {}
             lock = resolve(name)
             validate_lock(name, load_package(name, ROOT), lock)
-            path = ROOT / "packages" / name / "source.lock.json"
+            lock["packaging_hash"] = packaging_hash(name, ROOT)
+            # A packaging or source change under an unchanged NVR would be
+            # skipped as "already built" and never reach users.  Fail this
+            # package (only) until its release is bumped.  Locks written
+            # before packaging_hash existed establish the baseline.
+            if old_lock.get("nvr") == lock["nvr"] and (
+                (old_lock.get("packaging_hash")
+                 and old_lock["packaging_hash"] != lock["packaging_hash"])
+                or any(old_lock.get(key) != lock.get(key)
+                       for key in ("revision", "url", "sha256")
+                       if key in old_lock and key in lock)
+            ):
+                raise ValueError(
+                    f"Packaging or source changed but NVR is still {lock['nvr']}; "
+                    "bump packaging_revision (or the downstream release suffix)"
+                )
             path.write_text(json.dumps(lock, sort_keys=True, indent=2) + "\n")
 
             resolved.append(name)

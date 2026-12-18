@@ -1,0 +1,4 @@
+__pycache__/
+*.py[cod]
+.copr-resolution.json
+*.src.rpm

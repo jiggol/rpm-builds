@@ -1,5 +1,6 @@
 """Adapt the upstream Cockpit File Sharing RPM spec for EL10."""
 
+import hashlib
 import json
 import os
 import re
@@ -12,9 +13,12 @@ BUILD_DEPENDENCIES = (
     "moreutils, python3, gcc, gcc-c++, tar, gzip\n"
 )
 NODE_PATH = 'export PATH="$PWD/.copr-node/bin:$PATH"\n'
+# Pin the bootstrap tool so a new Corepack release cannot change the
+# build overnight; Yarn itself is already pinned below.
+COREPACK_VERSION = "0.36.0"
 YARN_BOOTSTRAP = (
     NODE_PATH
-    + 'npm install --global --prefix "$PWD/.copr-node" --force corepack\n'
+    + f'npm install --global --prefix "$PWD/.copr-node" --force corepack@{COREPACK_VERSION}\n'
     + 'corepack enable --install-directory "$PWD/.copr-node/bin"\n'
     + "corepack prepare yarn@4.6.0 --activate\n"
 )
@@ -90,7 +94,23 @@ def resolve(name, cfg):
 
     nvr = filename.removeprefix(name + "-").removesuffix(suffix) + ".1"
 
-    return dict(package=name, version=version, nvr=nvr, url=url)
+    # Lock the exact SRPM bytes, not just its URL: a replaced asset under
+    # the same URL must not silently change what gets built.
+    digest = asset.get("digest") or ""
+    if digest.startswith("sha256:"):
+        sha256 = digest.removeprefix("sha256:")
+    else:
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "jiggol-rpm-builds"}
+        )
+        hasher = hashlib.sha256()
+        with urllib.request.urlopen(request, timeout=300) as response:
+            for chunk in iter(lambda: response.read(1024 * 1024), b""):
+                hasher.update(chunk)
+        sha256 = hasher.hexdigest()
+    assert re.fullmatch(r"[a-f0-9]{64}", sha256)
+
+    return dict(package=name, version=version, nvr=nvr, url=url, sha256=sha256)
 
 
 def prepare(name, cfg, lock, topdir, output):
@@ -100,6 +120,15 @@ def prepare(name, cfg, lock, topdir, output):
         raise ValueError("Invalid upstream SRPM URL")
     upstream = topdir / "upstream.src.rpm"
     subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", str(upstream), url], check=True)
+    expected = lock.get("sha256")
+    if not expected:
+        raise ValueError("Missing locked SHA256 for upstream SRPM; rerun source resolution")
+    hasher = hashlib.sha256()
+    with upstream.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    if hasher.hexdigest() != expected:
+        raise ValueError("Upstream SRPM SHA256 does not match lock")
     actual = subprocess.check_output(["rpm", "-qp", "--qf", "%{VERSION}", str(upstream)], text=True).strip()
     if actual != version:
         raise ValueError("Upstream SRPM version mismatch")

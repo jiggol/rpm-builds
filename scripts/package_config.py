@@ -1,4 +1,5 @@
 """Discover package manifests and validate shared packaging settings."""
+import hashlib
 import importlib.util
 import json
 import re
@@ -86,6 +87,30 @@ def load_package(name, root=ROOT):
     return cfg
 
 
+def packaging_hash(name, root=ROOT):
+    """Hash the package-local files that affect the built RPM.
+
+    The lock itself and package tests are excluded.  Build targets are also
+    excluded from package.json: adding a chroot does not change the RPM
+    contents and must not require a release bump.
+    """
+    directory = root / "packages" / name
+    digest = hashlib.sha256()
+    for path in sorted(directory.iterdir()):
+        if not path.is_file() or path.name == "source.lock.json":
+            continue
+        if path.name.startswith("test_") and path.suffix == ".py":
+            continue
+        if path.name == "package.json":
+            raw = json.loads(path.read_text())
+            raw.pop("targets", None)
+            content = json.dumps(raw, sort_keys=True).encode()
+        else:
+            content = path.read_bytes()
+        digest.update(path.name.encode() + b"\0" + content + b"\0")
+    return digest.hexdigest()
+
+
 def load_hooks(directory):
     spec = importlib.util.spec_from_file_location("package_hooks", directory / "hooks.py")
     module = importlib.util.module_from_spec(spec)
@@ -98,6 +123,9 @@ def validate_lock(name, cfg, lock):
         raise ValueError("Invalid locked package/version")
     if not isinstance(lock.get("nvr"), str) or not lock["nvr"] or not https_url(lock.get("url")):
         raise ValueError("Invalid locked NVR or URL")
+    for key in ("packaging_hash", "sha256"):
+        if key in lock and not re.fullmatch(r"[a-f0-9]{64}", lock.get(key, "")):
+            raise ValueError(f"Invalid locked {key}")
     if cfg["source_type"] != "custom":
         if lock["url"] != cfg["upstream"] or not re.fullmatch(r"[a-f0-9]{40}", lock.get("revision", "")):
             raise ValueError("Invalid locked Git source")
