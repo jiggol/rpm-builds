@@ -45,7 +45,7 @@ sudo dnf install cockpit-file-sharing
 - [Build workflow](.github/workflows/copr-scm.yml): runs on relevant changes to main, daily at 03:17 UTC (12:17 KST), or manually.
 - `packages/<name>/`: package manifest (`package.json`), RPM spec, generated source lock and supporting files.
 - `.copr/Makefile` and `scripts/`: source RPM preparation and COPR SCM build submission.
-- `tests/`: regression tests for package-level failure isolation.
+- `tests/`: regression tests for package-level failure isolation. Run `bash scripts/test-packaging.sh` to include these and package-local `test_*.py` tests.
 
 Successful or active builds for the same version and chroot are skipped by default. A manual forced rebuild can be requested when needed. If the same version fails to build three times in a chroot, it is no longer resubmitted automatically and the workflow reports the failure; fix the packaging (with a release bump) or run a manual forced rebuild. Failed source discovery does not submit stale locks or block other packages. A failed package is reported after other submissions have been attempted. GitHub Actions reports submission results; the actual RPM build results are available on the [COPR build monitor](https://copr.fedorainfracloud.org/coprs/jiggol/favorites/monitor/).
 
@@ -77,6 +77,12 @@ files, and if they change while the resulting NVR stays the same, that
 package fails resolution instead of being silently skipped as already
 built. Cockpit File Sharing additionally locks the SHA256 of the
 upstream SRPM and verifies it before adapting the SPEC.
+
+When a shared build script changes the contents of an RPM, increment the
+packaging revision of each affected package. The package hash covers local
+files only, so shared script changes do not automatically trigger a rebuild.
+The workflow pushes generated locks directly to `main`; branch protection
+must permit that push for the workflow to publish locks.
 
 ## Adding and removing packages
 

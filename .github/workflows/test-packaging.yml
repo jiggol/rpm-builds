@@ -20,6 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Run packaging regression tests
-        run: python3 -m unittest discover -s tests -p test_copr_pipeline.py
+        run: bash scripts/test-packaging.sh
       - name: Check shell entry point
         run: bash -n scripts/prepare-srpm.sh
