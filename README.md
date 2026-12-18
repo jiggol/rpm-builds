@@ -47,7 +47,7 @@ sudo dnf install cockpit-file-sharing
 - `.copr/Makefile` and `scripts/`: source RPM preparation and COPR SCM build submission.
 - `tests/`: regression tests for package-level failure isolation.
 
-Successful or active builds for the same version and chroot are skipped by default. A manual forced rebuild can be requested when needed. Failed source discovery does not submit stale locks or block other packages. A failed package is reported after other submissions have been attempted. GitHub Actions reports submission results; the actual RPM build results are available on the [COPR build monitor](https://copr.fedorainfracloud.org/coprs/jiggol/favorites/monitor/).
+Successful or active builds for the same version and chroot are skipped by default. A manual forced rebuild can be requested when needed. If the same version fails to build three times in a chroot, it is no longer resubmitted automatically and the workflow reports the failure; fix the packaging (with a release bump) or run a manual forced rebuild. Failed source discovery does not submit stale locks or block other packages. A failed package is reported after other submissions have been attempted. GitHub Actions reports submission results; the actual RPM build results are available on the [COPR build monitor](https://copr.fedorainfracloud.org/coprs/jiggol/favorites/monitor/).
 
 The workflow uses the repository's `COPR_CONFIG` secret and GitHub's built-in token. Renew the COPR credentials before expiration. No binary RPMs are published as GitHub Releases.
 
@@ -61,6 +61,11 @@ downstream suffix.
 
 For a packaging-only change, update the version-specific
 `packaging_revision` in the SPEC and increment it for that version.
+This is enforced: each lock records a hash of the package's packaging
+files, and if they change while the resulting NVR stays the same, that
+package fails resolution instead of being silently skipped as already
+built. Cockpit File Sharing additionally locks the SHA256 of the
+upstream SRPM and verifies it before adapting the SPEC.
 
 ## Adding and removing packages
 
