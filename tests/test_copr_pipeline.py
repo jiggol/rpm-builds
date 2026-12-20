@@ -284,7 +284,7 @@ class PackageDiscovery(unittest.TestCase):
             report = root / "report.json"
             with (patch.object(resolve, "ROOT", root),
                   patch.object(resolve, "resolve_release", return_value=("1.2.3", "a" * 40, "")),
-                  patch.object(resolve, "query_spec", return_value="1.2.3-1")):
+                  patch.object(resolve, "query_spec", side_effect=["1.2.3-1", "2.0.0-1"])):
                 resolve.main(report)
             self.assertEqual(json.loads(report.read_text())["resolved"], ["new-package"])
             written = json.loads((directory / "source.lock.json").read_text())
@@ -344,7 +344,7 @@ class PackageDiscovery(unittest.TestCase):
             report = root / "report.json"
             with (patch.object(resolve, "ROOT", root),
                   patch.object(resolve, "resolve_release", return_value=("1.2.3", "a" * 40, "")),
-                  patch.object(resolve, "query_spec", return_value="1.2.3-1")):
+                  patch.object(resolve, "query_spec", side_effect=["1.2.3-1", "2.0.0-1"])):
                 resolve.main(report)
             self.assertEqual(json.loads(report.read_text()), {"resolved": ["valid"], "failed": ["broken"]})
 
@@ -396,30 +396,98 @@ class PackageDiscovery(unittest.TestCase):
 
 
 
-@unittest.skipUnless(shutil.which("rpmspec"), "rpmspec is required")
 class PackagingRevision(unittest.TestCase):
-    def test_current_and_next_upstream_versions(self):
-        for name in package_config.discover_packages(ROOT):
-            cfg = package_config.load_package(name, ROOT)
-            if cfg["source_type"] == "custom":
-                continue
-            directory = ROOT / "packages" / name
-            lock = json.loads((directory / "source.lock.json").read_text())
-            spec = directory / f"{name}.spec"
-            version = lock["version"]
-            snapshot = lock.get("snapshot", "")
-            with self.subTest(package=name):
-                current = resolve.query_spec(spec, version, snapshot)
-                if snapshot:
-                    self.assertTrue(current.startswith(f"{version}^{snapshot}-"))
-                else:
-                    self.assertTrue(current.startswith(version + "-"))
-                next_version = f"{int(version.split('.')[0]) + 1}.0.0"
-                nvr = resolve.query_spec(spec, next_version, snapshot)
-                if snapshot:
-                    self.assertEqual(nvr, f"{next_version}^{snapshot}-1")
-                else:
-                    self.assertEqual(nvr, f"{next_version}-1")
+    def make_package(self, root, name, *, snapshot=False, release="1"):
+        directory = root / "packages" / name
+        directory.mkdir(parents=True)
+        manifest = {"upstream": f"https://example.org/{name}.git"}
+        if snapshot:
+            manifest["tracking"] = "snapshot"
+        (directory / "package.json").write_text(json.dumps(manifest))
+        macros = "%{!?upstream_version:%global upstream_version 1.2.3}\n"
+        version = "%{upstream_version}"
+        if snapshot:
+            macros += "%{!?snapshot:%global snapshot git0.unknown}\n"
+            version += "^%{snapshot}"
+        (directory / f"{name}.spec").write_text(
+            macros
+            + f"Name: {name}\nVersion: {version}\nRelease: {release}%{{?dist}}\n"
+            + "Summary: Test package\nLicense: MIT\n%description\nTest\n%files\n"
+        )
+        return directory
+
+    def test_release_reset_and_invalid_spec_are_isolated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            invalid_manifest = self.make_package(root, "invalid-manifest")
+            (invalid_manifest / "package.json").write_text("{")
+            invalid_spec = self.make_package(root, "invalid-spec")
+            (invalid_spec / "invalid-spec.spec").write_text("Name: invalid-spec\n")
+            wrong_release = self.make_package(root, "wrong-release", release="4")
+            valid = self.make_package(root, "valid")
+
+            # Keep a previous lock for the failed package; it must not be submitted.
+            cfg = package_config.load_package("wrong-release", root)
+            stale = {"package": "wrong-release", "version": "1.2.3",
+                     "nvr": "1.2.3-4", "url": cfg["upstream"],
+                     "revision": "a" * 40, "snapshot": ""}
+            (wrong_release / "source.lock.json").write_text(json.dumps(stale))
+
+            def query(*args):
+                # The actual query_spec still checks and replaces the macros.
+                spec = Path(args[-1])
+                content = spec.read_text()
+                version = content.split("%global upstream_version ", 1)[1].splitlines()[0]
+                release = "4" if spec.stem == "wrong-release" else "1"
+                return f"{version}-{release}"
+
+            report = root / "report.json"
+            with (patch.object(resolve, "ROOT", root),
+                  patch.object(resolve, "resolve_release", return_value=("1.2.3", "b" * 40, "")),
+                  patch.object(resolve, "run", side_effect=query)):
+                resolve.main(report)
+
+            self.assertEqual(json.loads(report.read_text()), {
+                "resolved": ["valid"],
+                "failed": ["invalid-manifest", "invalid-spec", "wrong-release"],
+            })
+            self.assertEqual(json.loads((valid / "source.lock.json").read_text())["nvr"], "1.2.3-1")
+            self.assertEqual(json.loads((wrong_release / "source.lock.json").read_text()), stale)
+            self.assertFalse((invalid_spec / "source.lock.json").exists())
+
+    def test_snapshot_release_reset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_package(root, "example-git", snapshot=True)
+            snapshot = "git20261219123456.aaaaaaaaaaaa"
+            with (patch.object(resolve, "ROOT", root),
+                  patch.object(resolve, "resolve_snapshot", return_value=("1.2.3", "a" * 40, snapshot)),
+                  patch.object(resolve, "query_spec", side_effect=[
+                      f"1.2.3^{snapshot}-4", f"2.0.0^{snapshot}-1"
+                  ]) as query):
+                lock = resolve.resolve("example-git")
+            self.assertEqual(lock["nvr"], f"1.2.3^{snapshot}-4")
+            self.assertEqual(query.call_args.args[1:], ("2.0.0", snapshot))
+
+    @unittest.skipUnless(shutil.which("rpmspec"), "rpmspec is required")
+    def test_real_rpmspec_without_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_package(root, "stable")
+            self.make_package(root, "snapshot-git", snapshot=True)
+            self.make_package(root, "bad-release", release="4")
+            snapshot = "git20261219123456.aaaaaaaaaaaa"
+            report = root / "report.json"
+            with (patch.object(resolve, "ROOT", root),
+                  patch.object(resolve, "resolve_release", return_value=("1.2.3", "a" * 40, "")),
+                  patch.object(resolve, "resolve_snapshot", return_value=("1.2.3", "a" * 40, snapshot))):
+                resolve.main(report)
+            self.assertEqual(json.loads(report.read_text()), {
+                "resolved": ["snapshot-git", "stable"], "failed": ["bad-release"],
+            })
+            lock = json.loads((root / "packages/snapshot-git/source.lock.json").read_text())
+            self.assertEqual(lock["nvr"], f"1.2.3^{snapshot}-1")
+
 
 def load_tests(loader, tests, pattern):
     # Package-specific regression tests disappear along with their package.

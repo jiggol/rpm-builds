@@ -97,6 +97,13 @@ def resolve(name):
 
     spec = ROOT / "packages" / name / f"{name}.spec"
     nvr = query_spec(spec, version, snapshot)
+    # Validate the next upstream version here, inside per-package resolution.
+    # This also works for new packages that do not have a source lock yet.
+    next_version = f"{int(version.split('.')[0]) + 1}.0.0"
+    expected = f"{next_version}^{snapshot}-1" if snapshot else f"{next_version}-1"
+    next_nvr = query_spec(spec, next_version, snapshot)
+    if next_nvr != expected:
+        raise ValueError(f"New upstream version must start at release 1: {next_nvr} (expected {expected})")
 
     return dict(
         package=name,

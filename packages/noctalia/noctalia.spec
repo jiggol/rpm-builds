@@ -5,7 +5,7 @@ Version:        %{upstream_version}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "5.8.0"
-%global packaging_revision 101
+%global packaging_revision 102
 %endif
 Release:        %{packaging_revision}%{?dist}
 Summary:        A sleek, customizable desktop shell crafted for Wayland
@@ -93,8 +93,23 @@ install -d %{buildroot}%{_datadir}/bash-completion/completions \
 %{buildroot}%{_bindir}/noctalia completions zsh > %{buildroot}%{_datadir}/zsh/site-functions/_noctalia
 %{buildroot}%{_bindir}/noctalia completions fish > %{buildroot}%{_datadir}/fish/vendor_completions.d/noctalia.fish
 
+# Ship the license notices for the statically bundled libraries.
+install -Dm0644 third_party/luau/LICENSE.txt %{buildroot}%{_defaultlicensedir}/%{name}/bundled/luau/LICENSE.txt
+install -Dm0644 third_party/luau/lua_LICENSE.txt %{buildroot}%{_defaultlicensedir}/%{name}/bundled/luau/lua_LICENSE.txt
+install -Dm0644 lib/third_party/wuffs/LICENSE-APACHE %{buildroot}%{_defaultlicensedir}/%{name}/bundled/wuffs/LICENSE-APACHE
+install -Dm0644 lib/third_party/wuffs/LICENSE-MIT %{buildroot}%{_defaultlicensedir}/%{name}/bundled/wuffs/LICENSE-MIT
+# These libraries were removed upstream after 5.8.0.
+# Require their notices whenever the bundled source is present.
+if [ -d third_party/fzy ]; then
+    install -Dm0644 third_party/fzy/LICENSE %{buildroot}%{_defaultlicensedir}/%{name}/bundled/fzy/LICENSE
+fi
+if [ -d third_party/material_color_utilities ]; then
+    install -Dm0644 third_party/material_color_utilities/LICENSE %{buildroot}%{_defaultlicensedir}/%{name}/bundled/material_color_utilities/LICENSE
+fi
+
 %files
 %license LICENSE
+%license %{_defaultlicensedir}/%{name}/bundled
 %doc README.md
 %{_bindir}/noctalia
 %{_libexecdir}/noctalia/noctalia-pam-helper
