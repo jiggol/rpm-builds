@@ -82,6 +82,48 @@ def resolve_release(cfg, url):
     return tag[len(prefix):], refs.get(tag + "^{}", refs[tag]), ""
 
 
+def checked_nvr(name, version, snapshot):
+    spec = ROOT / "packages" / name / f"{name}.spec"
+    nvr = query_spec(spec, version, snapshot)
+    next_version = f"{int(version.split('.')[0]) + 1}.0.0"
+    expected = f"{next_version}^{snapshot}-1" if snapshot else f"{next_version}-1"
+    next_nvr = query_spec(spec, next_version, snapshot)
+    if next_nvr != expected:
+        raise ValueError(f"New upstream version must start at release 1: {next_nvr} (expected {expected})")
+
+    return nvr
+
+
+def check_specs():
+    for name in discover_packages(ROOT):
+        print("Checking", name, flush=True)
+        cfg = load_package(name, ROOT)
+        if cfg["source_type"] == "custom":
+            continue
+        directory = ROOT / "packages" / name
+        path = directory / "source.lock.json"
+        lock = json.loads(path.read_text()) if path.exists() else {}
+        version = lock.get("version")
+        if not version:
+            spec = directory / f"{name}.spec"
+            version = run("rpmspec", "-q", "--srpm", "--qf", "%{VERSION}", str(spec)).split("^")[0]
+        snapshot = ""
+        if cfg["tracking"] == "snapshot":
+            snapshot = lock.get("snapshot") or "git20260101000000.aaaaaaaaaaaa"
+        nvr = checked_nvr(name, version, snapshot)
+        validate_lock(name, cfg, dict(package=name, version=version, nvr=nvr,
+                                      url=cfg["upstream"], revision="a" * 40, snapshot=snapshot))
+
+
+def check_upgrade(previous, candidate):
+    import rpm
+
+    old = ("0", *previous.rsplit("-", 1))
+    new = ("0", *candidate.rsplit("-", 1))
+    if rpm.labelCompare(new, old) < 0:
+        raise ValueError(f"Refusing RPM downgrade: {previous} -> {candidate}")
+
+
 def resolve(name):
     cfg = load_package(name, ROOT)
     if cfg["source_type"] == "custom":
@@ -95,16 +137,7 @@ def resolve(name):
 
     assert SEMVER.fullmatch(version) and re.fullmatch(r"[a-f0-9]{40}", sha)
 
-    spec = ROOT / "packages" / name / f"{name}.spec"
-    nvr = query_spec(spec, version, snapshot)
-    # Validate the next upstream version here, inside per-package resolution.
-    # This also works for new packages that do not have a source lock yet.
-    next_version = f"{int(version.split('.')[0]) + 1}.0.0"
-    expected = f"{next_version}^{snapshot}-1" if snapshot else f"{next_version}-1"
-    next_nvr = query_spec(spec, next_version, snapshot)
-    if next_nvr != expected:
-        raise ValueError(f"New upstream version must start at release 1: {next_nvr} (expected {expected})")
-
+    nvr = checked_nvr(name, version, snapshot)
     return dict(
         package=name,
         version=version,
@@ -124,7 +157,11 @@ def main(report_path):
             path = ROOT / "packages" / name / "source.lock.json"
             old_lock = json.loads(path.read_text()) if path.is_file() else {}
             lock = resolve(name)
-            validate_lock(name, load_package(name, ROOT), lock)
+            cfg = load_package(name, ROOT)
+            validate_lock(name, cfg, lock)
+            previous = old_lock.get("nvr")
+            if cfg["source_type"] != "custom" and previous and previous != lock["nvr"]:
+                check_upgrade(previous, lock["nvr"])
             lock["packaging_hash"] = packaging_hash(name, ROOT)
             # A packaging or source change under an unchanged NVR would be
             # skipped as "already built" and never reach users.  Fail this
@@ -156,4 +193,7 @@ def main(report_path):
 
 
 if __name__ == "__main__":
-    main(pathlib.Path(sys.argv[1]))
+    if sys.argv[1:] == ["--check-specs"]:
+        check_specs()
+    else:
+        main(pathlib.Path(sys.argv[1]))

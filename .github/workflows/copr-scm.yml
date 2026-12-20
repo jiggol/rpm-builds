@@ -33,7 +33,7 @@ jobs:
       image: fedora:45
     steps:
       - name: Install version discovery and COPR tools
-        run: dnf -y install git rpm-build redhat-rpm-config copr-cli python3
+        run: dnf -y install git rpm-build redhat-rpm-config copr-cli python3 python3-rpm
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}

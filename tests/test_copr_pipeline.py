@@ -6,6 +6,7 @@ import os
 import tempfile
 import sys
 import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -63,6 +64,7 @@ class FailureIsolation(unittest.TestCase):
             patch.object(resolve, "ROOT", self.root),
             patch.object(resolve, "discover_packages", return_value=self.names),
             patch.object(resolve, "resolve", side_effect=discovery),
+            patch.object(resolve, "check_upgrade"),
         ):
             resolve.main(self.report)
 
@@ -87,6 +89,28 @@ class FailureIsolation(unittest.TestCase):
 
         self.assertEqual([call.args[0] for call in missing.call_args_list], ["foot", "luciole"])
         self.assertEqual(run.call_count, 2)
+
+    def test_partial_submission_summary(self):
+        self.report.write_text(json.dumps({"resolved": ["foot"], "failed": []}))
+        summary = self.root / "summary"
+        targets = (["fedora-45-x86_64"], {"fedora-44-x86_64": 3})
+        with (
+            patch.object(submit, "ROOT", self.root),
+            patch.dict(os.environ, {"COPR_CONFIG": "test", "GITHUB_STEP_SUMMARY": str(summary)}),
+            patch.object(submit.subprocess, "check_output", return_value="a" * 40),
+            patch.object(submit, "missing_targets", return_value=targets),
+            patch.object(submit.subprocess, "run") as run,
+            self.assertRaisesRegex(SystemExit, "Blocked: foot"),
+        ):
+            submit.main(self.report)
+        run.assert_called_once()
+        self.assertIn("fedora-45-x86_64", run.call_args.args[0])
+        self.assertNotIn("fedora-44-x86_64", run.call_args.args[0])
+        output = summary.read_text()
+        self.assertIn("Submitted: foot (fedora-45-x86_64)", output)
+        self.assertIn("Blocked: foot (fedora-44-x86_64, 3 failures)", output)
+        self.assertNotIn("Submission failed", output)
+        self.assertIn("Already built or queued: 0", output)
 
     def test_submission_failure_does_not_block_next_package(self):
         self.report.write_text(json.dumps({"resolved": ["foot", "luciole"], "failed": []}))
@@ -468,6 +492,67 @@ class PackagingRevision(unittest.TestCase):
                 lock = resolve.resolve("example-git")
             self.assertEqual(lock["nvr"], f"1.2.3^{snapshot}-4")
             self.assertEqual(query.call_args.args[1:], ("2.0.0", snapshot))
+
+    @unittest.skipUnless(importlib.util.find_spec("rpm"), "python3-rpm is required")
+    def test_rpm_downgrades_preserve_locks_and_isolate_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = root / "report.json"
+            previous = {}
+            for name in ("removed-tag", "older-git", "upgrade", "lower-release"):
+                git = name == "older-git"
+                directory = self.make_package(root, name, snapshot=git)
+                snapshot = "git20261219123456.aaaaaaaaaaaa" if git else ""
+                version = "1.2.9" if name == "upgrade" else "1.2.10"
+                nvr = version + ("^" + snapshot if git else "") + "-4"
+                lock = dict(package=name, version=version, nvr=nvr, snapshot=snapshot,
+                            revision="a" * 40, url=f"https://example.org/{name}.git")
+                previous[name] = directory / "source.lock.json"
+                previous[name].write_text(json.dumps(lock))
+
+            def release(cfg, url):
+                version = "1.2.9" if "removed-tag" in url else "1.2.10"
+                return version, "b" * 40, ""
+
+            def query(spec, version, snapshot):
+                return version + ("^" + snapshot if snapshot else "") + "-1"
+
+            before = {name: path.read_bytes() for name, path in previous.items()}
+            with (patch.object(resolve, "ROOT", root),
+                  patch.object(resolve, "resolve_release", side_effect=release),
+                  patch.object(resolve, "resolve_snapshot", return_value=(
+                      "1.2.10", "b" * 40, "git20261218123456.bbbbbbbbbbbb")),
+                  patch.object(resolve, "query_spec", side_effect=query)):
+                resolve.main(report)
+            result = json.loads(report.read_text())
+            self.assertEqual(result["resolved"], ["upgrade"])
+            self.assertEqual(result["failed"], ["lower-release", "older-git", "removed-tag"])
+            for name in result["failed"]:
+                self.assertEqual(previous[name].read_bytes(), before[name])
+            self.assertEqual(json.loads(previous["upgrade"].read_text())["nvr"], "1.2.10-1")
+
+    @unittest.skipUnless(shutil.which("rpmspec"), "rpmspec is required")
+    def test_offline_repository_checks(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(resolve, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            stable = self.make_package(root, "stable", release="%{packaging_revision}")
+            spec = stable / "stable.spec"
+            spec.write_text("%global packaging_revision 1\n"
+                            + spec.read_text().replace("Name:", (
+                                '%if "%{upstream_version}" == "1.2.3"\n'
+                                '%global packaging_revision 2\n%endif\nName:')))
+            lock = stable / "source.lock.json"
+            lock.write_text(json.dumps({"version": "1.2.3", "nvr": "1.2.3-1"}))
+            self.make_package(root, "new-git", snapshot=True)
+            self.make_package(root, "new")
+            resolve.check_specs()
+            self.assertEqual(json.loads(lock.read_text())["nvr"], "1.2.3-1")
+            spec.write_text(spec.read_text().replace("License: MIT", "invalid SPEC"))
+            with self.assertRaises(subprocess.CalledProcessError):
+                resolve.check_specs()
+            (stable / "package.json").write_text("{")
+            with self.assertRaises(json.JSONDecodeError):
+                resolve.check_specs()
 
     @unittest.skipUnless(shutil.which("rpmspec"), "rpmspec is required")
     def test_real_rpmspec_without_lock(self):

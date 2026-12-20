@@ -112,7 +112,7 @@ def submit_package(name, config, ref, force):
 
     if not selected and not blocked:
         print(name, lock["nvr"], "already built or queued", flush=True)
-        return []
+        return selected, blocked
 
     args = [
         "copr-cli", "--config", str(config), "buildscm",
@@ -133,16 +133,7 @@ def submit_package(name, config, ref, force):
         print("Submitting", name, lock["nvr"], selected, flush=True)
         subprocess.run(args + [f"{OWNER}/{PROJECT}"], check=True)
 
-    if blocked:
-        detail = ", ".join(
-            f"{target} failed {count} times" for target, count in blocked.items()
-        )
-        raise RuntimeError(
-            f"COPR build for {lock['nvr']} keeps failing ({detail}); "
-            f"not resubmitting. See {MONITOR_URL} "
-            "or run the workflow manually with rebuild enabled."
-        )
-    return selected
+    return selected, blocked
 
 
 def main(report_path):
@@ -160,6 +151,8 @@ def main(report_path):
     force = os.getenv("FORCE_REBUILD", "false").lower() == "true"
     errors = []
     submitted = []
+    blocked_targets = []
+    skipped = 0
 
     with tempfile.TemporaryDirectory() as directory:
         config = pathlib.Path(directory) / "copr"
@@ -168,8 +161,13 @@ def main(report_path):
 
         for name in sorted(resolved):
             try:
-                if submit_package(name, config, ref, force):
-                    submitted.append(name)
+                selected, blocked = submit_package(name, config, ref, force)
+                if selected:
+                    submitted.append(f"{name} ({', '.join(selected)})")
+                elif not blocked:
+                    skipped += 1
+                for target, count in blocked.items():
+                    blocked_targets.append(f"{name} ({target}, {count} failures)")
             except Exception as exc:
                 print("ERROR:", name, str(exc), flush=True)
                 errors.append(name)
@@ -177,6 +175,9 @@ def main(report_path):
     failures = []
     if resolution_errors:
         failures.append("Resolution failed: " + ", ".join(resolution_errors))
+    if blocked_targets:
+        failures.append("Blocked: " + ", ".join(blocked_targets))
+        print(f"Check {MONITOR_URL} or manually run with rebuild enabled.", flush=True)
     if errors:
         failures.append("Submission failed: " + ", ".join(errors))
 
@@ -186,8 +187,7 @@ def main(report_path):
             "## COPR submission",
             "",
             f"- Submitted: {', '.join(submitted) or 'none'}",
-            f"- Already built or queued: "
-            f"{len(resolved) - len(submitted) - len(errors)} package(s)",
+            f"- Already built or queued: {skipped} package(s)",
         ]
         if failures:
             lines.append("- Failed: " + "; ".join(failures))

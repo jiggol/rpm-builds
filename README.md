@@ -47,11 +47,24 @@ sudo dnf install cockpit-file-sharing
 - `.copr/Makefile` and `scripts/`: source RPM preparation and COPR SCM build submission.
 - `tests/`: regression tests for package-level failure isolation. Run `bash scripts/test-packaging.sh` to include these and package-local `test_*.py` tests.
 
+Pull requests and relevant non-main pushes also run
+`python3 scripts/resolve-sources.py --check-specs` offline against repository
+manifests and standard SPECs. On Fedora install `rpm-build`, `redhat-rpm-config`
+and `python3-rpm` for the checks and regression tests.
+
 Successful or active builds for the same version and chroot are skipped by default. A manual forced rebuild can be requested when needed. If the same version fails to build three times in a chroot, it is no longer resubmitted automatically and the workflow reports the failure; fix the packaging (with a release bump) or run a manual forced rebuild. Failed source discovery or package SPEC validation does not submit stale locks or block other packages. The current NVR and release reset for a future upstream version are checked during each standard package's source resolution, without requiring an existing lock. A failed package is reported after other submissions have been attempted. GitHub Actions reports submission results; the actual RPM build results are available on the [COPR build monitor](https://copr.fedorainfracloud.org/coprs/jiggol/favorites/monitor/).
 
 The workflow uses the repository's `COPR_CONFIG` secret and GitHub's built-in token. Renew the COPR credentials before expiration. No binary RPMs are published as GitHub Releases.
 
 ### RPM release numbering
+
+Standard packages reject a lower version-release using RPM ordering.
+The previous lock is retained and only that package is skipped. To roll back
+a change, revert it upstream in a newer release or snapshot, or carry a
+revert patch and bump the packaging revision on the current source.
+If a lower version is necessary, review the downgrade and upgrade path
+separately before changing policy. Do not edit generated locks.
+Forced rebuilds do not bypass this check.
 
 When the upstream version changes, standard packages start at release 1.
 Git snapshots use caret notation in the version, for example
