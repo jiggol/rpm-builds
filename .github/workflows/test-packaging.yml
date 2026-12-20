@@ -17,7 +17,12 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    container:
+      image: fedora:45
     steps:
+      - name: Install test dependencies
+        run: dnf -y install git rpm-build redhat-rpm-config python3
+
       - uses: actions/checkout@v7
       - name: Run packaging regression tests
         run: bash scripts/test-packaging.sh
