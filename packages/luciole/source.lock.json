@@ -1,9 +1,9 @@
 {
-  "nvr": "1.2.0-6",
+  "nvr": "1.3.0-1",
   "package": "luciole",
   "packaging_hash": "82e198183aab5683c7e4fa66e5109b9f3f93a918d8aedaa920bb5a0a7befe4a9",
-  "revision": "0005e9057087d3924fe3b6f061bb8d81057f8e19",
+  "revision": "36ce1a3913c47397f4da41cc68fe0b720d3ade15",
   "snapshot": "",
   "url": "https://github.com/noctalia-dev/luciole.git",
-  "version": "1.2.0"
+  "version": "1.3.0"
 }
