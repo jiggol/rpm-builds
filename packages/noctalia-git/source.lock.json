@@ -1,9 +1,9 @@
 {
-  "nvr": "5.8.0^git20261221191304.454e206ebf03-2",
+  "nvr": "5.8.0^git20261224003327.4990542c2812-2",
   "package": "noctalia-git",
   "packaging_hash": "70afe455bc0706e6cdefd1aed7febc178cb2e80bfe9660c4c9e67ff2fbfaa70a",
-  "revision": "454e206ebf0303e69e9ad491cd95cf00dbd01055",
-  "snapshot": "git20261221191304.454e206ebf03",
+  "revision": "4990542c2812b4edc6da6148cc95446eeb444096",
+  "snapshot": "git20261224003327.4990542c2812",
   "url": "https://github.com/noctalia-dev/noctalia.git",
   "version": "5.8.0"
 }
