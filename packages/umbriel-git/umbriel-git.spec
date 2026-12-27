@@ -6,7 +6,7 @@ Version:        %{upstream_version}^%{snapshot}
 # New upstream versions start at packaging revision 1.
 %global packaging_revision 1
 %if "%{upstream_version}" == "1.1.0"
-%global packaging_revision 3
+%global packaging_revision 4
 %endif
 Release:        %{packaging_revision}%{?dist}
 Summary:        Git development snapshot of umbriel
@@ -91,6 +91,7 @@ install -d %{buildroot}%{_datadir}/bash-completion/completions \
 %doc README.md
 %{_bindir}/umbriel
 %{_bindir}/start-umbriel
+%{_bindir}/start-umbriel-desktop
 %{_datadir}/umbriel/
 %{_datadir}/wayland-sessions/umbriel.desktop
 %{_userunitdir}/umbriel.service
